@@ -80,6 +80,45 @@
 // same flag twice) while leaving user-level rows (`roleId IS NULL`)
 // unconstrained by it — and symmetrically for `@@unique([featureFlagId,
 // userId])`.
+//
+// PHASE 0.5 — Audit Foundation
+// ---------------------------------------------------------------------------
+// Adds AuditLog — the append-only activity-tracking backbone this file's own
+// header comment already named ("the append-only audit trail tables written
+// via the shared Audit Interceptor"), now realised: every governance,
+// compliance, approval, and operational-traceability story later phases tell
+// is built on rows recorded here.
+//
+// AuditLog deliberately carries **no foreign-key relations** — not to User,
+// not to any other entity, ever. An audit trail's entire reason for existing
+// is to remain a complete, immutable historical record regardless of what
+// later happens to the things it describes: a user can be renamed,
+// deactivated, or deleted; a project can be archived; a transfer record can
+// be superseded — none of that may alter or cascade into what the audit log
+// already says happened. Concretely:
+//   - `actorUserId` + `actorUsername` are captured *together*
+//     (deliberately denormalized): the username is a frozen snapshot of
+//     "who this was, at the time," immune to later identity changes — a
+//     pure FK to `User.id` alone would let a rename silently rewrite history.
+//   - `entityType` + `entityId` are free-form strings, not FK'd to any
+//     table: AuditLog must be able to describe *any* entity, in any domain —
+//     including ones from modules that do not exist yet — without its own
+//     schema needing to change every time a new auditable entity type is
+//     introduced. This is the same "free-form over FK/enum" reasoning the
+//     Phase 0.3 design review applied to `Permission.resource`/`action`,
+//     taken one step further: not just "avoid an enum that distorts
+//     heterogeneous verbs" but "avoid a relation that would make the audit
+//     trail's integrity hostage to unrelated tables' lifecycles."
+//   - `metadataJson` is a free-form JSON payload for action-specific context
+//     (before/after diffs, request parameters, decision notes, ...) — kept
+//     deliberately schemaless for the same reason `entityType`/`action` are
+//     free-form strings: the audit foundation must not need to change shape
+//     every time a new business module invents a new kind of event detail.
+//
+// `actorUserId`/`actorUsername` are nullable to honestly represent
+// system-initiated events (scheduled jobs, automated recalculations,
+// migrations) that have no human actor — forcing a "SYSTEM" sentinel string
+// would be less truthful than simply recording "no actor."
 // =============================================================================
 
 model User {
@@ -204,4 +243,28 @@ model FeatureFlagAssignment {
   @@index([roleId])
   @@index([userId])
   @@map("feature_flag_assignments")
+}
+
+// Append-only activity record (Phase 0.5 — Audit Foundation). See the header
+// comment above for the full rationale on why this model intentionally
+// carries no foreign-key relations and keeps `entityType`/`entityId`/
+// `action`/`metadataJson` free-form. Indexed for the two query shapes the
+// spec names explicitly: "entity timeline retrieval"
+// (`entityType` + `entityId`, ordered by `timestamp`) and "recent activity"
+// (`timestamp` alone); `actorUserId` is indexed for the natural follow-on
+// "everything this user did" query a future Administration audit view will need.
+model AuditLog {
+  id            String   @id @default(uuid())
+  entityType    String
+  entityId      String
+  action        String
+  actorUserId   String?
+  actorUsername String?
+  timestamp     DateTime @default(now())
+  metadataJson  Json?
+
+  @@index([entityType, entityId])
+  @@index([actorUserId])
+  @@index([timestamp])
+  @@map("audit_logs")
 }

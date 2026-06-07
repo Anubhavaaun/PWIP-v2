@@ -4,9 +4,10 @@
  * Phase 0.2 — Authentication Foundation
  * Phase 0.3 — Authorization & RBAC Foundation
  * Phase 0.4 — Feature Flag Foundation
+ * Phase 0.5 — Audit Foundation
  *
  * Loads the minimum data required for the auth + authorization + feature-flag
- * foundations to be usable end to end:
+ * + audit foundations to be usable end to end:
  *   1. The six baseline roles (Admin, CGM, Director, PMO Head, Planner, Viewer)
  *   2. One development Admin user, assigned the Admin role
  *   3. A representative permission catalogue across five domains
@@ -19,13 +20,21 @@
  *      varied spread of global/role/user states (see FEATURE_FLAG_CATALOGUE's
  *      header comment) that exercises every tier of
  *      `FeatureFlagResolutionService`'s evaluation logic end to end
+ *   6. A representative spread of `AuditLog` entries — spanning `User`,
+ *      `Project`, and `Transfer` entity types, including a genuine
+ *      multi-event timeline for one sample transfer (`TRANSFER_INITIATED`
+ *      → `TRANSFER_APPROVED`) — so `GET /audit/recent` and
+ *      `GET /audit/entity/:type/:id` both have something real to return
+ *      (see `seedAuditLog`'s header comment for the full rationale)
  *
  * Idempotent by design — every write uses `upsert` keyed on a unique field
  * (`Role.code` / `User.username` / `Permission.code` / `FeatureFlag.code` /
  * the `RolePermission`/`FeatureFlagAssignment` composite-unique keys), so
  * running this script multiple times (e.g. after `prisma migrate reset`)
  * converges to the same state rather than erroring on duplicates or piling
- * up redundant rows.
+ * up redundant rows. `seedAuditLog` is the one deliberate exception — see
+ * its header comment for why an append-only model needs a different
+ * idempotency strategy than `upsert`.
  *
  * Run via: `pnpm prisma:seed` (wired to `prisma.config.ts` → migrations.seed,
  * so `prisma migrate dev` / `prisma migrate reset` invoke it automatically).
@@ -424,7 +433,16 @@ async function seedFeatureFlags(rolesByCode: Map<string, { id: string }>): Promi
   }
 }
 
-async function seedDevAdmin(adminRoleId: string): Promise<void> {
+/**
+ * Returns `{ id, username }` (rather than `void`, as in Phases 0.2-0.4) —
+ * Phase 0.5's `seedAuditLog` needs a *real* user to act as the actor behind
+ * its sample entries, and the dev Admin is the only user this script is
+ * guaranteed to have created. Returning the minimal `{ id, username }` shape
+ * (rather than the full `user` record) keeps the seam narrow and makes the
+ * new dependency obvious at every call site — `main` has to thread a real
+ * value through, not just "whatever `seedDevAdmin` happens to return."
+ */
+async function seedDevAdmin(adminRoleId: string): Promise<{ id: string; username: string }> {
   const passwordHash = await bcrypt.hash(DEV_ADMIN.password, SALT_ROUNDS);
 
   const user = await prisma.user.upsert({
@@ -449,6 +467,127 @@ async function seedDevAdmin(adminRoleId: string): Promise<void> {
     create: { userId: user.id, roleId: adminRoleId },
   });
   console.log(`  ✔ Role assignment ready: ${user.username} → ADMIN`);
+
+  return { id: user.id, username: user.username };
+}
+
+/** Hours-ago helper — produces a `Date` staggered relative to "now," so seeded entries read as a believable, chronologically-ordered history rather than a pile of identical timestamps. Safe here (unlike in a Workflow script) because `seed.ts` is a plain ts-node script, not a resumable Workflow body — see the Workflow tool's documented `Date.now()` restriction, which does not apply to this file. */
+function hoursAgo(hours: number): Date {
+  return new Date(Date.now() - hours * 60 * 60 * 1000);
+}
+
+/**
+ * Representative sample audit entries — the **SEED DATA** the Phase 0.5 spec
+ * asks for ("Create representative sample audit entries"). Deliberately
+ * spans all three entity-type families a real audit trail will need to
+ * describe in the foundations this unlocks:
+ *
+ *   - `User`     → `USER_LOGIN`, mirroring the genuine `@AuditAction('USER_LOGIN')`
+ *                  now wired onto `AuthController.login` (see its header comment) —
+ *                  proof the seed reflects real, in-situ recording behaviour,
+ *                  not just a foundation-internal fixture
+ *   - `Project`  → `PROJECT_UPDATE`, the canonical "something about a managed
+ *                  entity changed" shape future business modules will record
+ *   - `Transfer` → TWO entries sharing the *same* `(entityType, entityId)`
+ *                  pair — `TRANSFER_INITIATED` then `TRANSFER_APPROVED` —
+ *                  deliberately chosen to give `GET /audit/entity/Transfer/...`
+ *                  a genuine multi-event timeline to return, not just a
+ *                  single isolated record. This is the one entity in the
+ *                  sample set that demonstrates what "entity timeline
+ *                  retrieval" is actually *for*.
+ *
+ * Ordered oldest-first by `hoursAgo(...)` offset — `AuditService.getEntityTimeline`
+ * sorts ascending, so seeding in chronological order means the data already
+ * matches the shape the API will hand back, with no surprises when eyeballing it.
+ */
+const SAMPLE_AUDIT_ENTRIES: Array<{
+  entityType: string;
+  entityId: string;
+  action: string;
+  hoursAgoOffset: number;
+  metadataJson?: Record<string, unknown>;
+}> = [
+  {
+    entityType: 'Project',
+    entityId: 'sample-project-0001',
+    action: 'PROJECT_UPDATE',
+    hoursAgoOffset: 96,
+    metadataJson: { field: 'status', from: 'PLANNING', to: 'ACTIVE' },
+  },
+  {
+    entityType: 'Transfer',
+    entityId: 'sample-transfer-0001',
+    action: 'TRANSFER_INITIATED',
+    hoursAgoOffset: 72,
+    metadataJson: { fromProjectId: 'sample-project-0001', toProjectId: 'sample-project-0002' },
+  },
+  {
+    entityType: 'Transfer',
+    entityId: 'sample-transfer-0001',
+    action: 'TRANSFER_APPROVED',
+    hoursAgoOffset: 48,
+    metadataJson: { fromProjectId: 'sample-project-0001', toProjectId: 'sample-project-0002' },
+  },
+  {
+    entityType: 'User',
+    entityId: 'sample-user-0002',
+    action: 'USER_LOGIN',
+    hoursAgoOffset: 24,
+  },
+  {
+    entityType: 'Project',
+    entityId: 'sample-project-0002',
+    action: 'PROJECT_UPDATE',
+    hoursAgoOffset: 6,
+    metadataJson: { field: 'pmoHead', from: null, to: 'sample-user-0002' },
+  },
+];
+
+/**
+ * Seeds `SAMPLE_AUDIT_ENTRIES`, attributed to the dev Admin (`actor`) so the
+ * data reflects a believable single-operator history rather than fictional
+ * user IDs that would dangle (the audit model's FK-less, denormalized-actor
+ * design — see `governance-audit-access.prisma`'s header comment — makes
+ * dangling references *harmless*, but a seed script should still model
+ * realistic data, not lean on that tolerance).
+ *
+ * --- Why this function is the one deliberate exception to the
+ *     upsert-everywhere idempotency convention ---
+ * Every other `seed*` function in this script is naturally idempotent: each
+ * target model has a real unique key to `upsert` on (`Role.code`,
+ * `User.username`, the `RolePermission`/`FeatureFlagAssignment` composite
+ * keys, ...). `AuditLog` deliberately has *none* — see its Prisma model
+ * comment: "an audit trail that can be edited after the fact is not an audit
+ * trail," which extends naturally to "a row that can be `upsert`-matched and
+ * silently overwritten is not append-only either." So instead of trying to
+ * force an inappropriate `upsert` shape onto an append-only model, this
+ * function checks `prisma.auditLog.count()` once up front and skips entirely
+ * if *anything* is already present — re-running the seed converges to "at
+ * least the sample data exists" without ever mutating or duplicating rows,
+ * which is the correct idempotency contract for a model whose entire purpose
+ * is "what is written here is permanent."
+ */
+async function seedAuditLog(actor: { id: string; username: string }): Promise<void> {
+  const existingCount = await prisma.auditLog.count();
+  if (existingCount > 0) {
+    console.log(`  ↳ Skipped: ${existingCount} audit log entr${existingCount === 1 ? 'y' : 'ies'} already present (append-only — not re-seeding)`);
+    return;
+  }
+
+  for (const entry of SAMPLE_AUDIT_ENTRIES) {
+    await prisma.auditLog.create({
+      data: {
+        entityType: entry.entityType,
+        entityId: entry.entityId,
+        action: entry.action,
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        timestamp: hoursAgo(entry.hoursAgoOffset),
+        metadataJson: entry.metadataJson ?? undefined,
+      },
+    });
+    console.log(`  ✔ Audit entry recorded: ${entry.action} → ${entry.entityType}/${entry.entityId}`);
+  }
 }
 
 async function main(): Promise<void> {
@@ -463,7 +602,7 @@ async function main(): Promise<void> {
   }
 
   console.log('Seeding development Admin user...');
-  await seedDevAdmin(adminRole.id);
+  const devAdmin = await seedDevAdmin(adminRole.id);
 
   console.log('Seeding representative permission catalogue...');
   const permissionsByCode = await seedPermissions();
@@ -473,6 +612,9 @@ async function main(): Promise<void> {
 
   console.log('Seeding example feature flags and early-access overrides...');
   await seedFeatureFlags(rolesByCode);
+
+  console.log('Seeding representative audit log entries...');
+  await seedAuditLog(devAdmin);
 
   console.log('— PWIP seed: complete —');
   console.log('');
