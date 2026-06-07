@@ -192,6 +192,14 @@ const PERMISSION_CATALOGUE: { resource: string; action: string; name: string; de
   { resource: 'allocation', action: 'create', name: 'Create Allocations', description: 'Create new employee-to-project allocation records.' },
   { resource: 'allocation', action: 'update', name: 'Update Allocations', description: 'Modify existing allocation records, including ending an engagement via status transition.' },
 
+  // --- organization-query (read-optimized aggregation layer; Phase 1.3) ---
+  // A single permission gates all five queries (tree, pool capacity, project
+  // staffing, employee allocation, utilization) — they are five views over
+  // one read-only layer, not five independently-governed resources. See
+  // `OrganizationQueryController`'s header for the "one permission, five
+  // routes" rationale.
+  { resource: 'organization-query', action: 'read', name: 'View Organization Query Reports', description: 'View read-optimized organizational reports — hierarchy, pool capacity, project staffing, employee allocation, and utilization summaries.' },
+
   // --- transfer (workflow-shaped) --------------------------------------
   { resource: 'transfer', action: 'read', name: 'View Transfers', description: 'View transfer requests and their status.' },
   { resource: 'transfer', action: 'initiate', name: 'Initiate Transfers', description: 'Start a new transfer request.' },
@@ -230,7 +238,7 @@ const ROLE_PERMISSION_ASSIGNMENTS: Record<string, string[]> = {
   CGM: [
     'project.read', 'project.approve',
     'employee.read',
-    'sbg.read', 'zic.read', 'employee_pool.read', 'grade_master.read', 'allocation.read',
+    'sbg.read', 'zic.read', 'employee_pool.read', 'grade_master.read', 'allocation.read', 'organization-query.read',
     'transfer.read', 'transfer.approve',
     'mpp.read',
     'governance.read', 'governance.override', 'governance.audit_view',
@@ -240,7 +248,7 @@ const ROLE_PERMISSION_ASSIGNMENTS: Record<string, string[]> = {
   DIRECTOR: [
     'project.read', 'project.approve',
     'employee.read',
-    'sbg.read', 'zic.read', 'employee_pool.read', 'grade_master.read', 'allocation.read',
+    'sbg.read', 'zic.read', 'employee_pool.read', 'grade_master.read', 'allocation.read', 'organization-query.read',
     'transfer.read', 'transfer.approve',
     'mpp.read',
     'governance.read',
@@ -256,7 +264,7 @@ const ROLE_PERMISSION_ASSIGNMENTS: Record<string, string[]> = {
     'zic.read', 'zic.create', 'zic.update',
     'employee_pool.read', 'employee_pool.create', 'employee_pool.update',
     'grade_master.read', 'grade_master.create', 'grade_master.update',
-    'allocation.read', 'allocation.create', 'allocation.update',
+    'allocation.read', 'allocation.create', 'allocation.update', 'organization-query.read',
     'transfer.read', 'transfer.initiate',
     'mpp.read', 'mpp.publish',
     'governance.read',
@@ -271,7 +279,7 @@ const ROLE_PERMISSION_ASSIGNMENTS: Record<string, string[]> = {
     'project.read', 'project.update',
     'employee.read', 'employee.update',
     'sbg.read', 'zic.read', 'employee_pool.read', 'grade_master.read',
-    'allocation.read', 'allocation.create', 'allocation.update',
+    'allocation.read', 'allocation.create', 'allocation.update', 'organization-query.read',
     'transfer.read', 'transfer.initiate',
     'mpp.read', 'mpp.recalculate',
   ],
@@ -280,7 +288,7 @@ const ROLE_PERMISSION_ASSIGNMENTS: Record<string, string[]> = {
   VIEWER: [
     'project.read',
     'employee.read',
-    'sbg.read', 'zic.read', 'employee_pool.read', 'grade_master.read', 'allocation.read',
+    'sbg.read', 'zic.read', 'employee_pool.read', 'grade_master.read', 'allocation.read', 'organization-query.read',
     'transfer.read',
     'mpp.read',
     'governance.read',

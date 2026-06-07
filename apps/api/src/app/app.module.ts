@@ -3,12 +3,13 @@ import { AuditModule } from '../modules/audit/audit.module';
 import { AuthModule } from '../modules/auth/auth.module';
 import { FeatureFlagsModule } from '../modules/feature-flags/feature-flags.module';
 import { OrganizationModule } from '../modules/organization/organization.module';
+import { OrganizationQueryModule } from '../modules/organization-query/organization-query.module';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
 @Module({
-  imports: [PrismaModule, AuthModule, FeatureFlagsModule, AuditModule, OrganizationModule],
+  imports: [PrismaModule, AuthModule, FeatureFlagsModule, AuditModule, OrganizationModule, OrganizationQueryModule],
   controllers: [AppController],
   providers: [AppService],
 })
