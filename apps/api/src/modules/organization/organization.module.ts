@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { AuditModule } from '../audit/audit.module';
+import { WorkflowModule } from '../workflow/workflow.module';
 
 import { SbgController } from './sbg/sbg.controller';
 import { SbgRepository } from './sbg/sbg.repository';
@@ -75,13 +76,24 @@ import { ProjectMilestoneService } from './project-milestone/project-milestone.s
  *                     `AuditModule` already exports what `@AuditAction(...)`-decorated
  *                     controllers need; importing it here keeps that dependency explicit
  *                     rather than relying on the interceptor's global registration alone.
+ *                     Phase 2.3 additionally injects its exported `AuditService` DIRECTLY
+ *                     into `ProjectService`/`ProjectFinancialService`/`ProjectMilestoneService`
+ *                     for `transition(...)`'s `{ fromStatus, toStatus }`-metadata audit
+ *                     entries — see `ProjectService.transition`'s header for why that,
+ *                     not `@AuditAction(...)`, is the right tool for that one case.
+ *   - `WorkflowModule` — the Phase 2.3 "Lifecycle Workflow Engine": exports the
+ *                     single, generic, stateless `WorkflowService` that
+ *                     `ProjectService`/`ProjectFinancialService`/`ProjectMilestoneService`
+ *                     each inject for their new `transition(...)` methods — the
+ *                     ONE validated path "all status changes... flow through"
+ *                     (see `WorkflowService`'s header for the full design).
  *
  * `PrismaService` is available via the global `PrismaModule` (registered once
  * in `AppModule`) — no need to re-import it, exactly as `AuditModule` notes.
  * =============================================================================
  */
 @Module({
-  imports: [AuthModule, AuditModule],
+  imports: [AuthModule, AuditModule, WorkflowModule],
   controllers: [
     SbgController,
     ZicController,

@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma, Project, ZIC } from '@prisma/client';
 import { Test } from '@nestjs/testing';
+import { AuditService } from '../../audit/audit.service';
+import { WorkflowService } from '../../workflow/workflow.service';
 import { ZicRepository } from '../zic/zic.repository';
 import { ProjectRepository } from './project.repository';
 import { ProjectService } from './project.service';
@@ -13,6 +15,16 @@ import { ProjectService } from './project.service';
  * on BOTH create and update, and confirmed to short-circuit before any
  * repository I/O (the service is the one layer every caller passes through;
  * see `ProjectService`'s header for why the re-assertion is not redundant).
+ *
+ * Phase 2.3 adds `transition` coverage — manual-mocking `WorkflowService`
+ * and `AuditService` exactly like every repository here, so these specs
+ * assert ONLY what `ProjectService.transition` itself is responsible for
+ * (calling `executeTransition` with the right shape, recording the status-
+ * transition row, recording the audit entry with the right metadata) without
+ * re-testing `WorkflowService`'s own validation logic — that lives in
+ * `workflow.service.spec.ts`, exactly the "don't re-test your dependency's
+ * internals through your own spec" boundary `findById`'s 404 tests already
+ * draw around `ProjectRepository`.
  * =============================================================================
  */
 describe('ProjectService', () => {
@@ -24,8 +36,11 @@ describe('ProjectService', () => {
     findMany: jest.Mock;
     update: jest.Mock;
     setActive: jest.Mock;
+    recordStatusTransition: jest.Mock;
   };
   let zicRepository: { findById: jest.Mock };
+  let workflowService: { executeTransition: jest.Mock };
+  let auditService: { record: jest.Mock };
 
   const ZIC_RECORD: ZIC = {
     id: 'zic-1',
@@ -54,6 +69,8 @@ describe('ProjectService', () => {
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
   };
 
+  const ACTOR = { id: 'user-1', username: 'priya.s' };
+
   beforeEach(async () => {
     projectRepository = {
       create: jest.fn(),
@@ -62,14 +79,19 @@ describe('ProjectService', () => {
       findMany: jest.fn(),
       update: jest.fn(),
       setActive: jest.fn(),
+      recordStatusTransition: jest.fn(),
     };
     zicRepository = { findById: jest.fn() };
+    workflowService = { executeTransition: jest.fn() };
+    auditService = { record: jest.fn() };
 
     const moduleRef = await Test.createTestingModule({
       providers: [
         ProjectService,
         { provide: ProjectRepository, useValue: projectRepository },
         { provide: ZicRepository, useValue: zicRepository },
+        { provide: WorkflowService, useValue: workflowService },
+        { provide: AuditService, useValue: auditService },
       ],
     }).compile();
 
@@ -182,6 +204,98 @@ describe('ProjectService', () => {
 
       await service.deactivate('project-1');
       expect(projectRepository.setActive).toHaveBeenCalledWith('project-1', false);
+    });
+  });
+
+  describe('transition — Project Lifecycle API (Phase 2.3 §5)', () => {
+    it('404s before touching the workflow engine when the project does not exist', async () => {
+      projectRepository.findById.mockResolvedValue(null);
+
+      await expect(service.transition('missing', 'PLANNED', ACTOR)).rejects.toThrow(NotFoundException);
+      expect(workflowService.executeTransition).not.toHaveBeenCalled();
+      expect(projectRepository.recordStatusTransition).not.toHaveBeenCalled();
+      expect(auditService.record).not.toHaveBeenCalled();
+    });
+
+    it('success: delegates to WorkflowService.executeTransition with entityType/currentState/targetState and a persist closure', async () => {
+      const draftProject = { ...PROJECT_RECORD, status: 'DRAFT' };
+      projectRepository.findById.mockResolvedValue(draftProject);
+      workflowService.executeTransition.mockImplementation(async (params: { persist: (s: string) => Promise<unknown> }) =>
+        params.persist('PLANNED'),
+      );
+      projectRepository.update.mockResolvedValue({ ...draftProject, status: 'PLANNED' });
+
+      const result = await service.transition('project-1', 'PLANNED', ACTOR);
+
+      expect(workflowService.executeTransition).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entityType: 'Project',
+          currentState: 'DRAFT',
+          targetState: 'PLANNED',
+          persist: expect.any(Function),
+        }),
+      );
+      expect(projectRepository.update).toHaveBeenCalledWith('project-1', { status: 'PLANNED' });
+      expect(result).toEqual({ ...draftProject, status: 'PLANNED' });
+    });
+
+    it('success: appends a permanent project_status_transitions row with the actor and from/to statuses', async () => {
+      const draftProject = { ...PROJECT_RECORD, status: 'DRAFT' };
+      projectRepository.findById.mockResolvedValue(draftProject);
+      workflowService.executeTransition.mockImplementation(async (params: { persist: (s: string) => Promise<unknown> }) =>
+        params.persist('PLANNED'),
+      );
+      projectRepository.update.mockResolvedValue({ ...draftProject, status: 'PLANNED' });
+
+      await service.transition('project-1', 'PLANNED', ACTOR);
+
+      expect(projectRepository.recordStatusTransition).toHaveBeenCalledWith({
+        projectId: 'project-1',
+        fromStatus: 'DRAFT',
+        toStatus: 'PLANNED',
+        actorUserId: 'user-1',
+        actorUsername: 'priya.s',
+      });
+    });
+
+    it('success: records PROJECT_STATUS_CHANGE via AuditService.record(...) directly, with { fromStatus, toStatus } metadata', async () => {
+      const activeProject = { ...PROJECT_RECORD, status: 'ACTIVE' };
+      projectRepository.findById.mockResolvedValue(activeProject);
+      workflowService.executeTransition.mockImplementation(async (params: { persist: (s: string) => Promise<unknown> }) =>
+        params.persist('ON_HOLD'),
+      );
+      projectRepository.update.mockResolvedValue({ ...activeProject, status: 'ON_HOLD' });
+
+      await service.transition('project-1', 'ON_HOLD', ACTOR);
+
+      expect(auditService.record).toHaveBeenCalledWith({
+        entityType: 'Project',
+        entityId: 'project-1',
+        action: 'PROJECT_STATUS_CHANGE',
+        actor: ACTOR,
+        metadata: { fromStatus: 'ACTIVE', toStatus: 'ON_HOLD' },
+      });
+    });
+
+    it('failure: propagates WorkflowService.executeTransition’s 409 ConflictException untouched, and never persists/audits', async () => {
+      const completedProject = { ...PROJECT_RECORD, status: 'COMPLETED' };
+      projectRepository.findById.mockResolvedValue(completedProject);
+      const conflict = new ConflictException({
+        message: "Cannot transition Project from 'COMPLETED' to 'ACTIVE'",
+        currentState: 'COMPLETED',
+        requestedState: 'ACTIVE',
+        allowedStates: [],
+      });
+      workflowService.executeTransition.mockRejectedValue(conflict);
+
+      await expect(service.transition('project-1', 'ACTIVE', ACTOR)).rejects.toBe(conflict);
+
+      expect(workflowService.executeTransition).toHaveBeenCalledWith(
+        expect.objectContaining({ entityType: 'Project', currentState: 'COMPLETED', targetState: 'ACTIVE' }),
+      );
+      expect(projectRepository.update).not.toHaveBeenCalled();
+      expect(projectRepository.recordStatusTransition).not.toHaveBeenCalled();
+      expect(auditService.record).not.toHaveBeenCalled();
     });
   });
 });

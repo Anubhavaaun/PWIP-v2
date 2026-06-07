@@ -13,7 +13,10 @@ import {
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../auth/guards/permissions.guard';
 import { RequirePermissions } from '../../auth/decorators/require-permissions.decorator';
+import { CurrentUser } from '../../auth/decorators/current-user.decorator';
+import { AuthenticatedUser } from '../../auth/auth.service';
 import { AuditAction } from '../../audit/decorators/audit-action.decorator';
+import { TransitionDto } from '../../workflow/dto/transition.dto';
 import { CreateProjectFinancialDto, UpdateProjectFinancialDto } from './dto/project-financial.dto';
 import { ProjectFinancialService, ProjectFinancialWithVariance } from './project-financial.service';
 
@@ -26,6 +29,18 @@ import { ProjectFinancialService, ProjectFinancialWithVariance } from './project
  *   PATCH  /organization/project-financials/:id            — update               (project.update)
  *   POST   /organization/project-financials/:id/deactivate — soft-delete          (project.update)
  *   POST   /organization/project-financials/:id/reactivate — reverse a soft-delete (project.update)
+ *   POST   /organization/project-financials/:id/transition  — lifecycle transition (project.update)
+ *
+ * `:id/transition` is the Phase 2.3 addition — note the brief's §6 prose
+ * names the path `/organization/project-financial/:id/transition` (singular),
+ * but this controller's actual, established `@Controller(...)` prefix has
+ * always been the PLURAL `organization/project-financials` (see `findAll`'s
+ * route above, unchanged since Phase 2.2). Introducing a second, inconsistent
+ * prefix for one route would fracture this resource's URL space for no
+ * benefit; the existing plural prefix is what `:id/transition` extends, the
+ * same posture every other action-sub-route on this controller already takes.
+ * Body: `{ "targetStatus": "REVIEW" }`. `ProjectFinancialService.transition(...)`
+ * is the ONLY thing that changes `ProjectFinancial.status`.
  *
  * Same authn-then-authz guard chain as `ProjectController` — see its header.
  * Flat `organization/<plural-entity>` routing with `?projectId=` query
@@ -49,6 +64,11 @@ import { ProjectFinancialService, ProjectFinancialWithVariance } from './project
  * recorded by the global `AuditInterceptor`. `deactivate`/`reactivate` are
  * deliberately NOT audited — mirrors `ProjectController`'s posture exactly
  * (only `create`/`update` are audited there too).
+ *
+ * `transition` carries NO `@AuditAction(...)` — like `ProjectController`'s,
+ * it records `PROJECT_FINANCIAL_STATUS_CHANGE` via a DIRECT
+ * `AuditService.record(...)` call inside `ProjectFinancialService.transition`,
+ * to carry `metadata: { fromStatus, toStatus }` (see that method's header).
  * =============================================================================
  */
 @Controller('organization/project-financials')
@@ -103,5 +123,15 @@ export class ProjectFinancialController {
   @RequirePermissions('project.update')
   async reactivate(@Param('id') id: string): Promise<ProjectFinancialWithVariance> {
     return this.projectFinancialService.reactivate(id);
+  }
+
+  @Post(':id/transition')
+  @RequirePermissions('project.update')
+  async transition(
+    @Param('id') id: string,
+    @Body() dto: TransitionDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ProjectFinancialWithVariance> {
+    return this.projectFinancialService.transition(id, dto.targetStatus, { id: user.id, username: user.username });
   }
 }

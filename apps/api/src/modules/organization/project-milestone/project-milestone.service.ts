@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, ProjectMilestone } from '@prisma/client';
+import { AuditActor, AuditService } from '../../audit/audit.service';
+import { WorkflowService } from '../../workflow/workflow.service';
 import { ProjectRepository } from '../project/project.repository';
 import { CreateProjectMilestoneDto, UpdateProjectMilestoneDto } from './dto/project-milestone.dto';
 import { ProjectMilestoneRepository } from './project-milestone.repository';
@@ -51,6 +53,24 @@ export const MILESTONE_STATUS_VOCABULARY = ['PLANNED', 'IN_PROGRESS', 'COMPLETED
  *
  * Audit ("ProjectMilestone Created"/"ProjectMilestone Updated") is recorded
  * declaratively at the controller — see `ProjectMilestoneController`'s header.
+ *
+ * === Phase 2.3 — `transition`: the controlled path for `status` changes ===
+ * `update(...)` above still accepts a bare `status` field validated against
+ * `MILESTONE_STATUS_VOCABULARY` (unchanged — retiring it would break
+ * `UpdateProjectMilestoneDto`'s existing Phase 2.2 contract and tests, an
+ * undiscussed breaking change outside this phase's scope; see
+ * `ProjectService`'s identical note on `UpdateProjectDto.status`).
+ * `transition(...)` is the new, far more rigorous SECOND path: it routes
+ * every move through `WorkflowService.WORKFLOW_DEFINITIONS.ProjectMilestone`'s
+ * five-state machine (the brief's four states PLUS `DELAYED` — see that map's
+ * doc-comment for why), re-asserts Rule 3 ("Planned vs Actual validation" —
+ * `COMPLETED` requires an `actualDate`) against the EXISTING record exactly
+ * as `update` does when its patch is silent on `actualDate`, and records a
+ * richly-contextualized `PROJECT_MILESTONE_STATUS_CHANGE` audit entry via a
+ * DIRECT `AuditService.record(...)` call (see `ProjectService.transition`'s
+ * header for why, not `@AuditAction(...)`, that is the right tool here).
+ * Reach for `transition` — it is the validated, audited, "controlled
+ * workflow transition" the brief's objective describes.
  * =============================================================================
  */
 @Injectable()
@@ -58,6 +78,8 @@ export class ProjectMilestoneService {
   constructor(
     private readonly projectMilestoneRepository: ProjectMilestoneRepository,
     private readonly projectRepository: ProjectRepository,
+    private readonly workflowService: WorkflowService,
+    private readonly auditService: AuditService,
   ) {}
 
   private assertSequenceValid(sequence: number | undefined): void {
@@ -170,5 +192,53 @@ export class ProjectMilestoneService {
     };
 
     return this.projectMilestoneRepository.update(id, data);
+  }
+
+  /**
+   * Milestone Lifecycle API — the brief's §7, identical shape to
+   * `ProjectService.transition`/`ProjectFinancialService.transition` (see
+   * the former's header for the full step-by-step this mirrors): load →
+   * re-assert Rule 3 against the EXISTING record → `WorkflowService.
+   * executeTransition` (validate THEN persist; `409` with current/requested/
+   * allowed states on an illegal move — e.g. `COMPLETED → IN_PROGRESS`) →
+   * direct `AuditService.record(...)` carrying `PROJECT_MILESTONE_STATUS_
+   * CHANGE` + `{ fromStatus, toStatus }` metadata.
+   *
+   * The Rule-3 re-assertion is the one entity-specific wrinkle this
+   * `transition` carries that the other two do not: `assertActualDateConsistency`
+   * is a cross-field, status-DEPENDENT invariant `WorkflowService` — generic,
+   * and deliberately ignorant of what "COMPLETED" or "actualDate" MEAN for
+   * any particular entity — neither knows about nor should. Skipping it here
+   * would let `POST :id/transition { targetStatus: 'COMPLETED' }` create
+   * exactly the data-completeness gap `update(...)` already refuses to
+   * create — the transition path must be AT LEAST as strict as the path it
+   * is meant to supersede, never a laxer back door around the same rule.
+   * (The transition body carries no `actualDate` of its own — `{ "targetStatus":
+   * "..." }`, per the brief's §5 shape — so only the EXISTING record's value
+   * is in play here, mirroring exactly the branch of `update`'s merge-then-
+   * validate logic where "the patch is silent on `actualDate`".)
+   */
+  async transition(id: string, targetStatus: string, actor: AuditActor): Promise<ProjectMilestone> {
+    const milestone = await this.findById(id);
+    const fromStatus = milestone.status;
+
+    this.assertActualDateConsistency(targetStatus, milestone.actualDate);
+
+    const updated = await this.workflowService.executeTransition({
+      entityType: 'ProjectMilestone',
+      currentState: fromStatus,
+      targetState: targetStatus,
+      persist: (targetState) => this.projectMilestoneRepository.update(id, { status: targetState }),
+    });
+
+    await this.auditService.record({
+      entityType: 'ProjectMilestone',
+      entityId: id,
+      action: 'PROJECT_MILESTONE_STATUS_CHANGE',
+      actor,
+      metadata: { fromStatus, toStatus: targetStatus },
+    });
+
+    return updated;
   }
 }

@@ -46,16 +46,28 @@
 //   - `ProjectMilestone.status`            → `String` (service-owned vocabulary:
 //       PLANNED | IN_PROGRESS | COMPLETED | DELAYED | CANCELLED)
 //   - `ProjectStatusTransition.fromStatus`/`toStatus` → `String`
-//       (service-owned vocabulary: DRAFT | PENDING_APPROVAL | APPROVED |
-//        REJECTED | ACTIVE | ON_HOLD | COMPLETED | CANCELLED — the lifecycle
-//        state machine these rows describe is owned by `ProjectLifecycleService`
-//        in a later sub-phase, exactly as `AllocationService` owns the
-//        cross-row rules `Allocation`'s free-form `status` cannot express)
+//       (service-owned vocabulary — SUPERSEDED by Phase 2.3 AMENDMENT below:
+//        the 8-state list originally anticipated here — DRAFT | PENDING_APPROVAL
+//        | APPROVED | REJECTED | ACTIVE | ON_HOLD | COMPLETED | CANCELLED — was
+//        narrowed to the 6-state machine `WorkflowService.WORKFLOW_DEFINITIONS`
+//        now actually owns: DRAFT | PLANNED | ACTIVE | ON_HOLD | COMPLETED |
+//        CANCELLED. `PENDING_APPROVAL`/`APPROVED`/`REJECTED` never reached live
+//        `Project.status` data — only one seeded *historical* transition row
+//        references `PENDING_APPROVAL` as a `toStatus`, which this append-only,
+//        never-mutated table preserves verbatim as exactly what it is: a
+//        record of what the vocabulary allowed AT THE TIME that row was
+//        written, not a constraint on what the CURRENT engine must allow.
+//        `ProjectLifecycleService` was never created as a separate module —
+//        Phase 2.3 specified a single generic, reusable `WorkflowService`
+//        spanning Project/Financial/Milestone instead, exactly as directed)
 //   - `ProjectFinancial.currency`          → `String @default("INR")`
 //       (mirrors `Permission.resource`/`.action` being free-form despite being
 //        a bounded-ish vocabulary — currency-list validation is a service-layer
 //        concern, not a schema-level one, avoiding a migration every time a
 //        new currency needs supporting)
+//   - `ProjectFinancial.status`            → `String @default("DRAFT")`
+//       (ADDED by Phase 2.3 AMENDMENT 2 below — service-owned vocabulary:
+//        DRAFT | REVIEW | APPROVED | LOCKED, owned by `WorkflowService`)
 //
 // Net effect: zero enums added anywhere in this migration — full consistency
 // with the established convention, zero precedent-breaking.
@@ -73,9 +85,21 @@
 /// preserving the exact history the future variance/audit story depends on.
 /// This is deliberately NOT the `Allocation`-style "status field, no
 /// `isActive`" posture — see `ProjectMilestone` below for why that posture
-/// fits THAT model instead: the difference is "does this model already carry
-/// its own workflow-shaped status vocabulary that a retirement-state would
-/// redundantly overlap?" `ProjectFinancial` does not; `ProjectMilestone` does.
+/// fits THAT model instead: at the time this was written (Phase 2.1),
+/// `ProjectFinancial` carried no workflow-shaped status vocabulary of its
+/// own, so `isActive` alone could not "redundantly overlap" anything.
+/// AMENDMENT 2 below (Phase 2.3) has SINCE added `status` — so this model now
+/// carries BOTH: `isActive` keeps meaning exactly what it always meant here
+/// ("is this the current/superseding financial baseline for its project, or
+/// a retired/superseded one?" — a re-baselining concept), while `status`
+/// answers an orthogonal question ("where is THIS baseline in its own
+/// review/approval/lock lifecycle, regardless of whether it is the active
+/// one?"). The two cannot collapse into one field — a `LOCKED` baseline can
+/// later be superseded (→ `isActive = false`) without its `status` ever
+/// changing, exactly as a `COMPLETED` milestone's `status` does not depend on
+/// any retirement concept it doesn't have. `ProjectMilestone`'s "status field,
+/// no `isActive`" posture remains the right call for IT, for the reason given
+/// where that model is defined — this amendment does not change that.
 ///
 /// `budgetedCost` is MANDATORY `Decimal` — never null — mirroring AMENDMENT
 /// 1's reasoning for `Project.projectValue` exactly: every downstream
@@ -87,11 +111,34 @@
 /// "nullable but never negative" invariants at the database layer — the
 /// same "must never corrupt the calculations built on it" posture that
 /// motivated `projects_projectValue_nonNegative` in Phase 1.1.
+///
+/// === AMENDMENT 2 (Phase 2.3 — Lifecycle Workflow Engine) ===
+/// `status` was ADDED here, reversing this doc-comment's own original
+/// "does not already carry its own workflow-shaped status vocabulary" framing
+/// above. Phase 2.3 specified a four-state Financial Workflow (`DRAFT` →
+/// `REVIEW` → `APPROVED` → `LOCKED`, with `APPROVED`/`REVIEW` allowed back-
+/// transitions and `LOCKED` terminal) driven through the new generic
+/// `WorkflowService` — and there was, before this amendment, no column for
+/// that engine to read or write. Rather than bend the workflow engine to a
+/// proxy field that means something else (`isActive` is a binary retirement
+/// flag, not a multi-state lifecycle), this amendment adds the missing
+/// column directly: free-form `String` (NOT an enum), `@default("DRAFT")` —
+/// exactly the same "service-owned vocabulary, no enum, narrow migration"
+/// posture this entire file's header already established for `Project.status`/
+/// `ProjectMilestone.status`/`ProjectStatusTransition.fromStatus|toStatus`,
+/// extended here rather than precedent-broken. `WORKFLOW_DEFINITIONS` in
+/// `WorkflowService` is this column's authoritative vocabulary, the same
+/// relationship `MILESTONE_STATUS_VOCABULARY` already has with
+/// `ProjectMilestone.status`. The five pre-existing seeded rows were
+/// backfilled to `'DRAFT'` by this amendment's migration — the same
+/// "every row must be valid under the new rule, by construction" posture
+/// `actualDate`/`COMPLETED` enforces at the service layer for milestones.
 model ProjectFinancial {
   id            String   @id @default(uuid())
   budgetedCost  Decimal  @db.Decimal(18, 2)
   actualCost    Decimal? @db.Decimal(18, 2)
   contractValue Decimal? @db.Decimal(18, 2)
+  status        String   @default("DRAFT")
   currency      String   @default("INR")
   varianceNotes String?
   isActive      Boolean  @default(true)

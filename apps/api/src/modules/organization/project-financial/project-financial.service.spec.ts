@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma, Project, ProjectFinancial } from '@prisma/client';
 import { Test } from '@nestjs/testing';
+import { AuditService } from '../../audit/audit.service';
+import { WorkflowService } from '../../workflow/workflow.service';
 import { ProjectRepository } from '../project/project.repository';
 import { ProjectFinancialRepository } from './project-financial.repository';
 import { ProjectFinancialService, SUPPORTED_CURRENCIES } from './project-financial.service';
@@ -32,6 +34,10 @@ describe('ProjectFinancialService', () => {
     setActive: jest.Mock;
   };
   let projectRepository: { findById: jest.Mock };
+  let workflowService: { executeTransition: jest.Mock };
+  let auditService: { record: jest.Mock };
+
+  const ACTOR = { id: 'user-1', username: 'priya.s' };
 
   const PROJECT_RECORD = { id: 'project-1' } as Project;
 
@@ -67,12 +73,16 @@ describe('ProjectFinancialService', () => {
       setActive: jest.fn(),
     };
     projectRepository = { findById: jest.fn().mockResolvedValue(PROJECT_RECORD) };
+    workflowService = { executeTransition: jest.fn() };
+    auditService = { record: jest.fn() };
 
     const moduleRef = await Test.createTestingModule({
       providers: [
         ProjectFinancialService,
         { provide: ProjectFinancialRepository, useValue: projectFinancialRepository },
         { provide: ProjectRepository, useValue: projectRepository },
+        { provide: WorkflowService, useValue: workflowService },
+        { provide: AuditService, useValue: auditService },
       ],
     }).compile();
 
@@ -299,6 +309,79 @@ describe('ProjectFinancialService', () => {
 
       expect(projectFinancialRepository.setActive).toHaveBeenCalledWith('fin-1', true);
       expect(result.isActive).toBe(true);
+    });
+  });
+
+  describe('transition — Financial Lifecycle API (Phase 2.3 §6)', () => {
+    it('404s before touching the workflow engine when the record does not exist', async () => {
+      projectFinancialRepository.findById.mockResolvedValue(null);
+
+      await expect(service.transition('missing', 'REVIEW', ACTOR)).rejects.toThrow(NotFoundException);
+      expect(workflowService.executeTransition).not.toHaveBeenCalled();
+      expect(auditService.record).not.toHaveBeenCalled();
+    });
+
+    it('success: delegates to WorkflowService.executeTransition with entityType/currentState/targetState and a persist closure that updates `status`', async () => {
+      const draftFinancial = baseFinancial({ status: 'DRAFT' });
+      projectFinancialRepository.findById.mockResolvedValue(draftFinancial);
+      workflowService.executeTransition.mockImplementation(async (params: { persist: (s: string) => Promise<unknown> }) =>
+        params.persist('REVIEW'),
+      );
+      projectFinancialRepository.update.mockResolvedValue(baseFinancial({ status: 'REVIEW' }));
+
+      const result = await service.transition('fin-1', 'REVIEW', ACTOR);
+
+      expect(workflowService.executeTransition).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entityType: 'ProjectFinancial',
+          currentState: 'DRAFT',
+          targetState: 'REVIEW',
+          persist: expect.any(Function),
+        }),
+      );
+      expect(projectFinancialRepository.update).toHaveBeenCalledWith('fin-1', { status: 'REVIEW' });
+      // returns the variance-enriched shape — `transition` wraps the persisted record in `withVariance`, like every other mutator here
+      expect(result).toHaveProperty('variance');
+      expect(result.status).toBe('REVIEW');
+    });
+
+    it('success: records PROJECT_FINANCIAL_STATUS_CHANGE via AuditService.record(...) directly, with { fromStatus, toStatus } metadata', async () => {
+      const reviewFinancial = baseFinancial({ status: 'REVIEW' });
+      projectFinancialRepository.findById.mockResolvedValue(reviewFinancial);
+      workflowService.executeTransition.mockImplementation(async (params: { persist: (s: string) => Promise<unknown> }) =>
+        params.persist('APPROVED'),
+      );
+      projectFinancialRepository.update.mockResolvedValue(baseFinancial({ status: 'APPROVED' }));
+
+      await service.transition('fin-1', 'APPROVED', ACTOR);
+
+      expect(auditService.record).toHaveBeenCalledWith({
+        entityType: 'ProjectFinancial',
+        entityId: 'fin-1',
+        action: 'PROJECT_FINANCIAL_STATUS_CHANGE',
+        actor: ACTOR,
+        metadata: { fromStatus: 'REVIEW', toStatus: 'APPROVED' },
+      });
+    });
+
+    it('failure: propagates WorkflowService.executeTransition’s 409 ConflictException untouched, and never persists/audits', async () => {
+      const lockedFinancial = baseFinancial({ status: 'LOCKED' });
+      projectFinancialRepository.findById.mockResolvedValue(lockedFinancial);
+      const conflict = new ConflictException({
+        message: "Cannot transition ProjectFinancial from 'LOCKED' to 'DRAFT'",
+        currentState: 'LOCKED',
+        requestedState: 'DRAFT',
+        allowedStates: [],
+      });
+      workflowService.executeTransition.mockRejectedValue(conflict);
+
+      await expect(service.transition('fin-1', 'DRAFT', ACTOR)).rejects.toBe(conflict);
+
+      expect(workflowService.executeTransition).toHaveBeenCalledWith(
+        expect.objectContaining({ entityType: 'ProjectFinancial', currentState: 'LOCKED', targetState: 'DRAFT' }),
+      );
+      expect(projectFinancialRepository.update).not.toHaveBeenCalled();
+      expect(auditService.record).not.toHaveBeenCalled();
     });
   });
 });

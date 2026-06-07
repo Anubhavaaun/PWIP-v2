@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, ProjectFinancial } from '@prisma/client';
+import { AuditActor, AuditService } from '../../audit/audit.service';
+import { WorkflowService } from '../../workflow/workflow.service';
 import { ProjectRepository } from '../project/project.repository';
 import { CreateProjectFinancialDto, UpdateProjectFinancialDto } from './dto/project-financial.dto';
 import { ProjectFinancialRepository } from './project-financial.repository';
@@ -69,6 +71,20 @@ export type ProjectFinancialWithVariance = ProjectFinancial & {
  *
  * Audit ("ProjectFinancial Created"/"ProjectFinancial Updated") is recorded
  * declaratively at the controller — see `ProjectFinancialController`'s header.
+ *
+ * === Phase 2.3 — `transition`: the controlled path for `status` changes ===
+ * AMENDMENT 2 (`project-financial-core.prisma`) added `status` — driven
+ * exclusively through `transition(...)`, which routes every move through
+ * `WorkflowService.WORKFLOW_DEFINITIONS.ProjectFinancial`'s four-state
+ * machine (`DRAFT → REVIEW → APPROVED → LOCKED`, `409` with current/
+ * requested/allowed states on an illegal move) and records a richly-
+ * contextualized `PROJECT_FINANCIAL_STATUS_CHANGE` audit entry via a DIRECT
+ * `AuditService.record(...)` call — see `ProjectService.transition`'s header
+ * for why that, not `@AuditAction(...)`, is the right tool for `{ fromStatus,
+ * toStatus }` metadata. `status` was never exposed on `Create`/`UpdateProject
+ * FinancialDto` — there is no pre-existing "ad-hoc" path to retire here, the
+ * way `Project.status`/`ProjectMilestone.status` already had one; `transition`
+ * is, from the column's very first day, its ONLY mutation path.
  * =============================================================================
  */
 @Injectable()
@@ -76,6 +92,8 @@ export class ProjectFinancialService {
   constructor(
     private readonly projectFinancialRepository: ProjectFinancialRepository,
     private readonly projectRepository: ProjectRepository,
+    private readonly workflowService: WorkflowService,
+    private readonly auditService: AuditService,
   ) {}
 
   private assertCostsValid(params: {
@@ -209,6 +227,51 @@ export class ProjectFinancialService {
   async reactivate(id: string): Promise<ProjectFinancialWithVariance> {
     await this.findById(id);
     const updated = await this.projectFinancialRepository.setActive(id, true);
+    return this.withVariance(updated);
+  }
+
+  /**
+   * Financial Lifecycle API — the brief's §6, identical shape to
+   * `ProjectService.transition` (see its header for the full step-by-step
+   * this mirrors): load → `WorkflowService.executeTransition` (validate THEN
+   * persist, `409` with current/requested/allowed states on an illegal move
+   * — e.g. `LOCKED → REVIEW`) → direct `AuditService.record(...)` carrying
+   * `PROJECT_FINANCIAL_STATUS_CHANGE` + `{ fromStatus, toStatus }` metadata.
+   *
+   * Two deliberate differences from `ProjectService.transition`:
+   *   - No `ProjectStatusTransition`-shaped governance table exists for
+   *     `ProjectFinancial` (that table is `Project`-specific, FK'd to it
+   *     alone — see its doc-comment) — so there is no analogous "permanent
+   *     trail" row to append here. The audit entry IS this entity's
+   *     permanent trail, exactly as it is for every other entity in this
+   *     domain that lacks a bespoke governance table of its own.
+   *   - Returns `ProjectFinancialWithVariance` (via `withVariance`), not the
+   *     bare Prisma row — mirroring every other method on this service, so a
+   *     transition response is exactly as variance-enriched as a `findById`/
+   *     `update` response would be for the same record.
+   */
+  async transition(id: string, targetStatus: string, actor: AuditActor): Promise<ProjectFinancialWithVariance> {
+    const financial = await this.projectFinancialRepository.findById(id);
+    if (!financial) {
+      throw new NotFoundException(`ProjectFinancial '${id}' was not found`);
+    }
+    const fromStatus = financial.status;
+
+    const updated = await this.workflowService.executeTransition({
+      entityType: 'ProjectFinancial',
+      currentState: fromStatus,
+      targetState: targetStatus,
+      persist: (targetState) => this.projectFinancialRepository.update(id, { status: targetState }),
+    });
+
+    await this.auditService.record({
+      entityType: 'ProjectFinancial',
+      entityId: id,
+      action: 'PROJECT_FINANCIAL_STATUS_CHANGE',
+      actor,
+      metadata: { fromStatus, toStatus: targetStatus },
+    });
+
     return this.withVariance(updated);
   }
 }

@@ -1,0 +1,53 @@
+-- =============================================================================
+-- PWIP — Migration: add_project_financial_status
+-- =============================================================================
+-- Phase 2.3 — Lifecycle Workflow Engine — AMENDMENT 2 companion migration
+-- (see `project-financial-core.prisma`'s `ProjectFinancial` doc-comment for
+-- the full design rationale).
+--
+-- The Phase 2.3 brief specified a four-state "Financial Workflow"
+-- (DRAFT → REVIEW → APPROVED → LOCKED, with REVIEW/APPROVED back-transitions
+-- and LOCKED terminal) to be driven through the new generic `WorkflowService`
+-- — but `ProjectFinancial` carried no `status` column for that engine to
+-- read or write (it had only `isActive`, a binary retirement flag answering
+-- an entirely orthogonal question — see the model's amended doc-comment).
+--
+-- This is a single, narrowly-scoped, purely-additive change:
+--
+--   ALTER TABLE "project_financials" ADD COLUMN "status" TEXT
+--     NOT NULL DEFAULT 'DRAFT'
+--
+-- Generated via `prisma migrate dev --create-only` against the live Docker
+-- PostgreSQL instance (this phase, unlike 2.1, had a reachable database) and
+-- reviewed before being renamed into chronological position and annotated
+-- with this header — mirroring exactly how every prior migration in this
+-- project layers hand-authored documentation onto a tool-generated diff.
+--
+-- `NOT NULL DEFAULT 'DRAFT'` does double duty in one clause: it satisfies the
+-- NOT NULL constraint for the five pre-existing seeded `project_financials`
+-- rows by BACKFILLING every one of them to `'DRAFT'` at ALTER-time (Postgres
+-- applies a non-volatile DEFAULT to existing rows when adding a NOT NULL
+-- column in a single statement — no separate UPDATE pass needed), AND
+-- establishes the correct starting state for every future record. `'DRAFT'`
+-- is the natural choice — it is the workflow's own entry state, exactly the
+-- posture a financial baseline that has not yet begun its review/approval
+-- journey should be in.
+--
+-- Free-form `String`, NOT an enum — continuing the EXACT SAME "service-owned
+-- vocabulary, no schema-level closed set" posture this file's header already
+-- established for `Project.status`/`ProjectMilestone.status`/
+-- `ProjectStatusTransition.fromStatus|toStatus`/`ProjectFinancial.currency`.
+-- `WorkflowService.WORKFLOW_DEFINITIONS` is this column's authoritative
+-- vocabulary (DRAFT | REVIEW | APPROVED | LOCKED), the same relationship
+-- `MILESTONE_STATUS_VOCABULARY` already has with `ProjectMilestone.status`.
+--
+-- No CHECK constraint is hand-authored here (unlike the four in
+-- `add_project_financial_core`) — the vocabulary is intentionally open at the
+-- schema layer, exactly like `Project.status`/`ProjectMilestone.status`
+-- before it; `WorkflowService` is where the closed four-state machine lives
+-- and is enforced, mirroring how `MILESTONE_STATUS_VOCABULARY` is enforced in
+-- `ProjectMilestoneService`, not in a database CHECK.
+-- =============================================================================
+
+-- AlterTable
+ALTER TABLE "project_financials" ADD COLUMN     "status" TEXT NOT NULL DEFAULT 'DRAFT';

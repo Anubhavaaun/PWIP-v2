@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Project, ProjectMilestone } from '@prisma/client';
 import { Test } from '@nestjs/testing';
+import { AuditService } from '../../audit/audit.service';
+import { WorkflowService } from '../../workflow/workflow.service';
 import { ProjectRepository } from '../project/project.repository';
 import { ProjectMilestoneRepository } from './project-milestone.repository';
 import { MILESTONE_STATUS_VOCABULARY, ProjectMilestoneService } from './project-milestone.service';
@@ -30,6 +32,10 @@ describe('ProjectMilestoneService', () => {
     update: jest.Mock;
   };
   let projectRepository: { findById: jest.Mock };
+  let workflowService: { executeTransition: jest.Mock };
+  let auditService: { record: jest.Mock };
+
+  const ACTOR = { id: 'user-1', username: 'priya.s' };
 
   const PROJECT_RECORD = { id: 'project-1' } as Project;
 
@@ -67,12 +73,16 @@ describe('ProjectMilestoneService', () => {
       update: jest.fn(),
     };
     projectRepository = { findById: jest.fn().mockResolvedValue(PROJECT_RECORD) };
+    workflowService = { executeTransition: jest.fn() };
+    auditService = { record: jest.fn() };
 
     const moduleRef = await Test.createTestingModule({
       providers: [
         ProjectMilestoneService,
         { provide: ProjectMilestoneRepository, useValue: projectMilestoneRepository },
         { provide: ProjectRepository, useValue: projectRepository },
+        { provide: WorkflowService, useValue: workflowService },
+        { provide: AuditService, useValue: auditService },
       ],
     }).compile();
 
@@ -286,6 +296,101 @@ describe('ProjectMilestoneService', () => {
         actualDate: new Date('2026-02-20T00:00:00.000Z'),
         status: 'COMPLETED',
       });
+    });
+  });
+
+  describe('transition — Milestone Lifecycle API (Phase 2.3 §7)', () => {
+    it('404s before touching the workflow engine when the milestone does not exist', async () => {
+      projectMilestoneRepository.findById.mockResolvedValue(null);
+
+      await expect(service.transition('missing', 'IN_PROGRESS', ACTOR)).rejects.toThrow(NotFoundException);
+      expect(workflowService.executeTransition).not.toHaveBeenCalled();
+      expect(auditService.record).not.toHaveBeenCalled();
+    });
+
+    it('re-asserts Rule 3 (Planned vs Actual) BEFORE invoking the workflow engine — rejects COMPLETED with no actualDate on the existing record', async () => {
+      projectMilestoneRepository.findById.mockResolvedValue(
+        baseMilestone({ status: 'IN_PROGRESS', actualDate: null }),
+      );
+
+      await expect(service.transition('mile-1', 'COMPLETED', ACTOR)).rejects.toThrow(BadRequestException);
+
+      // The validation-bypass guard: must short-circuit BEFORE delegating, not after
+      expect(workflowService.executeTransition).not.toHaveBeenCalled();
+      expect(auditService.record).not.toHaveBeenCalled();
+    });
+
+    it('allows transitioning to COMPLETED when the EXISTING record already carries an actualDate', async () => {
+      const inProgress = baseMilestone({ status: 'IN_PROGRESS', actualDate: new Date('2026-03-01T00:00:00.000Z') });
+      projectMilestoneRepository.findById.mockResolvedValue(inProgress);
+      workflowService.executeTransition.mockImplementation(async (params: { persist: (s: string) => Promise<unknown> }) =>
+        params.persist('COMPLETED'),
+      );
+      projectMilestoneRepository.update.mockResolvedValue(baseMilestone({ status: 'COMPLETED', actualDate: inProgress.actualDate }));
+
+      await expect(service.transition('mile-1', 'COMPLETED', ACTOR)).resolves.toBeTruthy();
+      expect(workflowService.executeTransition).toHaveBeenCalled();
+    });
+
+    it('success: delegates to WorkflowService.executeTransition with entityType/currentState/targetState and a persist closure that updates `status`', async () => {
+      const plannedMilestone = baseMilestone({ status: 'PLANNED' });
+      projectMilestoneRepository.findById.mockResolvedValue(plannedMilestone);
+      workflowService.executeTransition.mockImplementation(async (params: { persist: (s: string) => Promise<unknown> }) =>
+        params.persist('IN_PROGRESS'),
+      );
+      projectMilestoneRepository.update.mockResolvedValue(baseMilestone({ status: 'IN_PROGRESS' }));
+
+      const result = await service.transition('mile-1', 'IN_PROGRESS', ACTOR);
+
+      expect(workflowService.executeTransition).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entityType: 'ProjectMilestone',
+          currentState: 'PLANNED',
+          targetState: 'IN_PROGRESS',
+          persist: expect.any(Function),
+        }),
+      );
+      expect(projectMilestoneRepository.update).toHaveBeenCalledWith('mile-1', { status: 'IN_PROGRESS' });
+      expect(result.status).toBe('IN_PROGRESS');
+    });
+
+    it('success: records PROJECT_MILESTONE_STATUS_CHANGE via AuditService.record(...) directly, with { fromStatus, toStatus } metadata', async () => {
+      const inProgress = baseMilestone({ status: 'IN_PROGRESS', actualDate: null });
+      projectMilestoneRepository.findById.mockResolvedValue(inProgress);
+      workflowService.executeTransition.mockImplementation(async (params: { persist: (s: string) => Promise<unknown> }) =>
+        params.persist('DELAYED'),
+      );
+      projectMilestoneRepository.update.mockResolvedValue(baseMilestone({ status: 'DELAYED' }));
+
+      await service.transition('mile-1', 'DELAYED', ACTOR);
+
+      expect(auditService.record).toHaveBeenCalledWith({
+        entityType: 'ProjectMilestone',
+        entityId: 'mile-1',
+        action: 'PROJECT_MILESTONE_STATUS_CHANGE',
+        actor: ACTOR,
+        metadata: { fromStatus: 'IN_PROGRESS', toStatus: 'DELAYED' },
+      });
+    });
+
+    it('failure: propagates WorkflowService.executeTransition’s 409 ConflictException untouched, and never persists/audits', async () => {
+      const completedMilestone = baseMilestone({ status: 'COMPLETED', actualDate: new Date('2026-03-01T00:00:00.000Z') });
+      projectMilestoneRepository.findById.mockResolvedValue(completedMilestone);
+      const conflict = new ConflictException({
+        message: "Cannot transition ProjectMilestone from 'COMPLETED' to 'IN_PROGRESS'",
+        currentState: 'COMPLETED',
+        requestedState: 'IN_PROGRESS',
+        allowedStates: [],
+      });
+      workflowService.executeTransition.mockRejectedValue(conflict);
+
+      await expect(service.transition('mile-1', 'IN_PROGRESS', ACTOR)).rejects.toBe(conflict);
+
+      expect(workflowService.executeTransition).toHaveBeenCalledWith(
+        expect.objectContaining({ entityType: 'ProjectMilestone', currentState: 'COMPLETED', targetState: 'IN_PROGRESS' }),
+      );
+      expect(projectMilestoneRepository.update).not.toHaveBeenCalled();
+      expect(auditService.record).not.toHaveBeenCalled();
     });
   });
 });

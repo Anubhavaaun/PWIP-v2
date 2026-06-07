@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Project } from '@prisma/client';
+import { AuditActor, AuditService } from '../../audit/audit.service';
+import { WorkflowService } from '../../workflow/workflow.service';
 import { ZicRepository } from '../zic/zic.repository';
 import { CreateProjectDto, UpdateProjectDto } from './dto/project.dto';
 import { ProjectRepository } from './project.repository';
@@ -29,8 +31,28 @@ import { ProjectRepository } from './project.repository';
  *
  * Audit ("Project Created"/"Project Updated") is recorded declaratively at
  * the controller via `@AuditAction(...)` — see `ProjectController`'s header.
+ * `transition` is the one exception — see its own doc-comment for why it
+ * reaches for `AuditService.record(...)` directly instead.
  *
  * Soft-delete only — see `SbgService`'s header for the hierarchy-wide rationale.
+ *
+ * === Phase 2.3 — `transition`: the ONE controlled path for status changes ===
+ * `update(...)` above still accepts a bare `status` field (unchanged from
+ * Phase 1.2 — see `UpdateProjectDto`) — removing it would silently break
+ * that DTO's existing contract AND every test exercising it, an undiscussed
+ * breaking change the Phase 2.3 brief never asked for. What Phase 2.3 adds
+ * is a SECOND, far more rigorous path — `transition(...)` — that is the
+ * right one to use going forward: it validates the move against
+ * `WorkflowService.WORKFLOW_DEFINITIONS.Project`'s six-state machine (`409`
+ * with current/requested/allowed states on an illegal move — e.g. the
+ * brief's own `COMPLETED → ACTIVE` example), persists ONLY after that
+ * validation clears, appends a permanent row to `project_status_transitions`
+ * (the table Phase 2.1 built and documented as exactly this phase's job to
+ * populate), and records a richly-contextualized `PROJECT_STATUS_CHANGE`
+ * audit entry. A bare `PATCH { status }` does none of that — it is the
+ * "ad-hoc status update" the brief's objective names as the thing to
+ * eliminate, left in place only because retiring it is a Phase 2.2-contract
+ * change outside this phase's stated scope. Reach for `transition`.
  * =============================================================================
  */
 @Injectable()
@@ -38,6 +60,8 @@ export class ProjectService {
   constructor(
     private readonly projectRepository: ProjectRepository,
     private readonly zicRepository: ZicRepository,
+    private readonly workflowService: WorkflowService,
+    private readonly auditService: AuditService,
   ) {}
 
   private assertProjectValueValid(projectValue: number | undefined): void {
@@ -119,5 +143,71 @@ export class ProjectService {
   async reactivate(id: string): Promise<Project> {
     await this.findById(id);
     return this.projectRepository.setActive(id, true);
+  }
+
+  /**
+   * Project Lifecycle API — the brief's §5, implemented as the controlled
+   * "ONE path for status changes" its objective calls for:
+   *
+   *   1. Load the current record (404 if it does not exist — same posture
+   *      as every other id-keyed operation here).
+   *   2. Hand `currentState`/`targetState` to `WorkflowService.executeTransition`,
+   *      supplying `persist` as a thin closure over `projectRepository.update`.
+   *      `executeTransition` validates FIRST — an illegal move (e.g.
+   *      `COMPLETED → ACTIVE`) throws `ConflictException` (409, current/
+   *      requested/allowed states) and `persist` is never invoked, so the
+   *      record is never touched. Only a legal move reaches step 3.
+   *   3. Append a permanent `project_status_transitions` row — turning the
+   *      table Phase 2.1 built, migrated, and documented as
+   *      "`ProjectLifecycleService` (Phase 2.3) will own" into the populated
+   *      governance trail it was always meant to become (see
+   *      `ProjectRepository.recordStatusTransition`'s header for the full
+   *      rationale). `actor` is mandatory here — every transition is an
+   *      authenticated, permissioned act (`project.update`, behind
+   *      `JwtAuthGuard`); there is no "system-initiated" project transition
+   *      this phase defines.
+   *   4. Record `PROJECT_STATUS_CHANGE` via `AuditService.record(...)`
+   *      DIRECTLY — not `@AuditAction(...)` — because the brief's §5 demands
+   *      `metadata: { fromStatus, toStatus }`, exactly the "record the
+   *      *before* and *after* values" richness `@AuditAction(...)`'s own
+   *      doc-comment names as beyond what it can express, and what
+   *      `AuditService.record(...)` direct calls exist for. This is the
+   *      first direct call site in the codebase — the declarative decorator
+   *      remains correct (and used) for `create`/`update`'s "log that it
+   *      happened" needs; this is the "log *exactly what changed*" need it
+   *      was always meant to complement, not compete with.
+   *
+   * Returns the updated `Project` — the same shape `update(...)` returns,
+   * so callers can treat a successful transition exactly like any other
+   * successful mutation.
+   */
+  async transition(id: string, targetStatus: string, actor: AuditActor): Promise<Project> {
+    const project = await this.findById(id);
+    const fromStatus = project.status;
+
+    const updated = await this.workflowService.executeTransition({
+      entityType: 'Project',
+      currentState: fromStatus,
+      targetState: targetStatus,
+      persist: (targetState) => this.projectRepository.update(id, { status: targetState }),
+    });
+
+    await this.projectRepository.recordStatusTransition({
+      projectId: id,
+      fromStatus,
+      toStatus: targetStatus,
+      actorUserId: actor.id,
+      actorUsername: actor.username,
+    });
+
+    await this.auditService.record({
+      entityType: 'Project',
+      entityId: id,
+      action: 'PROJECT_STATUS_CHANGE',
+      actor,
+      metadata: { fromStatus, toStatus: targetStatus },
+    });
+
+    return updated;
   }
 }

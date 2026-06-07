@@ -14,7 +14,10 @@ import { Project } from '@prisma/client';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../auth/guards/permissions.guard';
 import { RequirePermissions } from '../../auth/decorators/require-permissions.decorator';
+import { CurrentUser } from '../../auth/decorators/current-user.decorator';
+import { AuthenticatedUser } from '../../auth/auth.service';
 import { AuditAction } from '../../audit/decorators/audit-action.decorator';
+import { TransitionDto } from '../../workflow/dto/transition.dto';
 import { CreateProjectDto, UpdateProjectDto } from './dto/project.dto';
 import { ProjectService } from './project.service';
 
@@ -27,6 +30,15 @@ import { ProjectService } from './project.service';
  *   PATCH  /organization/projects/:id            — update               (project.update)
  *   POST   /organization/projects/:id/deactivate — soft-delete          (project.delete)
  *   POST   /organization/projects/:id/reactivate — reverse a soft-delete (project.update)
+ *   POST   /organization/projects/:id/transition  — lifecycle transition (project.update)
+ *
+ * `:id/transition` is the Phase 2.3 "Lifecycle Workflow Engine" addition —
+ * an action-sub-route exactly like `:id/deactivate`/`:id/reactivate` above
+ * (and `@AuditAction`'s own documented `:transferId/approve` example): NOT
+ * a nested resource, a verb-shaped action on this one record. Body:
+ * `{ "targetStatus": "ACTIVE" }`. `ProjectService.transition(...)` is the
+ * ONLY thing that changes `Project.status` in a controlled, validated,
+ * permanently-logged way — see its header for the full step-by-step.
  *
  * Same authn-then-authz guard chain as `SbgController` — see its header.
  * `project.{read,create,update,delete}` permissions already exist in the
@@ -40,6 +52,13 @@ import { ProjectService } from './project.service';
  * `audit.repository.spec.ts`/`audit.interceptor.spec.ts`/the seed's audit-log
  * sample — `PROJECT_CREATE` extends that exact `<ENTITY>_<VERB>` vocabulary
  * rather than introducing a `_CREATED`/`_UPDATED` past-participle variant.
+ *
+ * `transition` carries NO `@AuditAction(...)` — it records `PROJECT_STATUS_
+ * CHANGE` via a DIRECT `AuditService.record(...)` call inside
+ * `ProjectService.transition(...)`, because the brief demands
+ * `metadata: { fromStatus, toStatus }`, richer context than the declarative
+ * decorator can express (see `ProjectService.transition`'s header for the
+ * full rationale — this is the codebase's first direct `record(...)` call).
  * =============================================================================
  */
 @Controller('organization/projects')
@@ -93,5 +112,15 @@ export class ProjectController {
   @RequirePermissions('project.update')
   async reactivate(@Param('id') id: string): Promise<Project> {
     return this.projectService.reactivate(id);
+  }
+
+  @Post(':id/transition')
+  @RequirePermissions('project.update')
+  async transition(
+    @Param('id') id: string,
+    @Body() dto: TransitionDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<Project> {
+    return this.projectService.transition(id, dto.targetStatus, { id: user.id, username: user.username });
   }
 }
