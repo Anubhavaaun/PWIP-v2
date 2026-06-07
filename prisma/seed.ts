@@ -71,10 +71,14 @@
  * =============================================================================
  */
 
+import { PrismaPg } from '@prisma/adapter-pg';
 import { Prisma, PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
-const prisma = new PrismaClient();
+// Prisma 7's "client" engine type requires a driver adapter at construction
+// time (see apps/api/src/prisma/prisma.service.ts for the same pattern).
+const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
+const prisma = new PrismaClient({ adapter });
 
 const SALT_ROUNDS = 10;
 
@@ -151,6 +155,43 @@ const PERMISSION_CATALOGUE: { resource: string; action: string; name: string; de
   { resource: 'employee', action: 'update', name: 'Update Employees', description: 'Modify existing employee records.' },
   { resource: 'employee', action: 'delete', name: 'Delete Employees', description: 'Remove employee records.' },
 
+  // --- sbg / zic / employee_pool / grade_master / allocation ------------
+  // Phase 1.2 additions — the Organization Backbone Services spec calls for
+  // CRUD APIs across every Phase 1.1 entity, "protected with permissions"
+  // via the existing RBAC foundation. `project`/`employee` were already
+  // anticipated here in Phase 0.3; these five close the remaining gap using
+  // the identical `resource.action` shape (`buildPermissionCode`) and the
+  // same illustrative `{read, create, update, delete}` action spread —
+  // except `allocation`, which has no `delete`: per its model's header
+  // comment, ending an allocation is a STATUS TRANSITION plus an
+  // `effectiveTo`, never an in-place deletion or a parallel soft-delete
+  // flag (the entity carries no `isActive` column at all — see
+  // `AllocationController`'s header for the full rationale), so there is no
+  // "delete" action for this resource to ever need gating.
+  { resource: 'sbg', action: 'read', name: 'View SBGs', description: 'View Strategic Business Group records and details.' },
+  { resource: 'sbg', action: 'create', name: 'Create SBGs', description: 'Create new Strategic Business Group records.' },
+  { resource: 'sbg', action: 'update', name: 'Update SBGs', description: 'Modify existing Strategic Business Group records.' },
+  { resource: 'sbg', action: 'delete', name: 'Delete SBGs', description: 'Deactivate (soft-delete) Strategic Business Group records.' },
+
+  { resource: 'zic', action: 'read', name: 'View ZICs', description: 'View Zonal/Implementation Center records and details.' },
+  { resource: 'zic', action: 'create', name: 'Create ZICs', description: 'Create new Zonal/Implementation Center records.' },
+  { resource: 'zic', action: 'update', name: 'Update ZICs', description: 'Modify existing Zonal/Implementation Center records.' },
+  { resource: 'zic', action: 'delete', name: 'Delete ZICs', description: 'Deactivate (soft-delete) Zonal/Implementation Center records.' },
+
+  { resource: 'employee_pool', action: 'read', name: 'View Employee Pools', description: 'View employee pool records and details.' },
+  { resource: 'employee_pool', action: 'create', name: 'Create Employee Pools', description: 'Create new employee pool records.' },
+  { resource: 'employee_pool', action: 'update', name: 'Update Employee Pools', description: 'Modify existing employee pool records.' },
+  { resource: 'employee_pool', action: 'delete', name: 'Delete Employee Pools', description: 'Deactivate (soft-delete) employee pool records.' },
+
+  { resource: 'grade_master', action: 'read', name: 'View Grade Masters', description: 'View grade catalogue records and details.' },
+  { resource: 'grade_master', action: 'create', name: 'Create Grade Masters', description: 'Create new grade catalogue records.' },
+  { resource: 'grade_master', action: 'update', name: 'Update Grade Masters', description: 'Modify existing grade catalogue records.' },
+  { resource: 'grade_master', action: 'delete', name: 'Delete Grade Masters', description: 'Deactivate (soft-delete) grade catalogue records.' },
+
+  { resource: 'allocation', action: 'read', name: 'View Allocations', description: 'View employee-to-project allocation records and details.' },
+  { resource: 'allocation', action: 'create', name: 'Create Allocations', description: 'Create new employee-to-project allocation records.' },
+  { resource: 'allocation', action: 'update', name: 'Update Allocations', description: 'Modify existing allocation records, including ending an engagement via status transition.' },
+
   // --- transfer (workflow-shaped) --------------------------------------
   { resource: 'transfer', action: 'read', name: 'View Transfers', description: 'View transfer requests and their status.' },
   { resource: 'transfer', action: 'initiate', name: 'Initiate Transfers', description: 'Start a new transfer request.' },
@@ -189,6 +230,7 @@ const ROLE_PERMISSION_ASSIGNMENTS: Record<string, string[]> = {
   CGM: [
     'project.read', 'project.approve',
     'employee.read',
+    'sbg.read', 'zic.read', 'employee_pool.read', 'grade_master.read', 'allocation.read',
     'transfer.read', 'transfer.approve',
     'mpp.read',
     'governance.read', 'governance.override', 'governance.audit_view',
@@ -198,24 +240,38 @@ const ROLE_PERMISSION_ASSIGNMENTS: Record<string, string[]> = {
   DIRECTOR: [
     'project.read', 'project.approve',
     'employee.read',
+    'sbg.read', 'zic.read', 'employee_pool.read', 'grade_master.read', 'allocation.read',
     'transfer.read', 'transfer.approve',
     'mpp.read',
     'governance.read',
   ],
 
-  // PMO Head: operational management of projects/MPP, plus transfer initiation.
+  // PMO Head: operational management of projects/MPP, plus transfer initiation —
+  // and, correspondingly, full read/write reach across the organization
+  // backbone the MPP/transfer workflows are staffed and costed against.
   PMO_HEAD: [
     'project.read', 'project.create', 'project.update',
-    'employee.read',
+    'employee.read', 'employee.create', 'employee.update',
+    'sbg.read', 'sbg.create', 'sbg.update',
+    'zic.read', 'zic.create', 'zic.update',
+    'employee_pool.read', 'employee_pool.create', 'employee_pool.update',
+    'grade_master.read', 'grade_master.create', 'grade_master.update',
+    'allocation.read', 'allocation.create', 'allocation.update',
     'transfer.read', 'transfer.initiate',
     'mpp.read', 'mpp.publish',
     'governance.read',
   ],
 
-  // Planner: day-to-day workforce planning — update employees/projects, run MPP, initiate transfers.
+  // Planner: day-to-day workforce planning — update employees/projects, run
+  // MPP, initiate transfers — and the operational backbone work that staffing
+  // plans are actually built from: creating/updating allocations, and reading
+  // (but not restructuring) the SBG/ZIC/pool/grade catalogues those
+  // allocations and employees are scoped against.
   PLANNER: [
     'project.read', 'project.update',
     'employee.read', 'employee.update',
+    'sbg.read', 'zic.read', 'employee_pool.read', 'grade_master.read',
+    'allocation.read', 'allocation.create', 'allocation.update',
     'transfer.read', 'transfer.initiate',
     'mpp.read', 'mpp.recalculate',
   ],
@@ -224,6 +280,7 @@ const ROLE_PERMISSION_ASSIGNMENTS: Record<string, string[]> = {
   VIEWER: [
     'project.read',
     'employee.read',
+    'sbg.read', 'zic.read', 'employee_pool.read', 'grade_master.read', 'allocation.read',
     'transfer.read',
     'mpp.read',
     'governance.read',

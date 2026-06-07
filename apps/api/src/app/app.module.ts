@@ -2,12 +2,13 @@ import { Module } from '@nestjs/common';
 import { AuditModule } from '../modules/audit/audit.module';
 import { AuthModule } from '../modules/auth/auth.module';
 import { FeatureFlagsModule } from '../modules/feature-flags/feature-flags.module';
+import { OrganizationModule } from '../modules/organization/organization.module';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
 @Module({
-  imports: [PrismaModule, AuthModule, FeatureFlagsModule, AuditModule],
+  imports: [PrismaModule, AuthModule, FeatureFlagsModule, AuditModule, OrganizationModule],
   controllers: [AppController],
   providers: [AppService],
 })

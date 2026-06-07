@@ -4,6 +4,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 
 /**
@@ -19,6 +20,10 @@ import { PrismaClient } from '@prisma/client';
  * Every module that needs database access (Auth, and every future PWIP
  * business module) injects this service rather than instantiating its own
  * PrismaClient — this keeps a single connection pool for the whole API.
+ *
+ * Prisma 7's "client" engine type ships without a query engine binary and
+ * requires a driver adapter at construction time, so we build a `PrismaPg`
+ * adapter from `DATABASE_URL` and pass it to `super()`.
  * =============================================================================
  */
 @Injectable()
@@ -27,6 +32,12 @@ export class PrismaService
   implements OnModuleInit, OnModuleDestroy
 {
   private readonly logger = new Logger(PrismaService.name);
+
+  constructor() {
+    super({
+      adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+    });
+  }
 
   async onModuleInit(): Promise<void> {
     await this.$connect();
