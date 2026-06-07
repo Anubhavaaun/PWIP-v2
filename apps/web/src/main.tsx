@@ -6,6 +6,7 @@ import { AuditProvider } from './app/audit/audit-context';
 import { AuthProvider } from './app/auth/auth-context';
 import { PermissionProvider } from './app/auth/permission-context';
 import { FeatureFlagProvider } from './app/feature-flags/feature-flag-context';
+import { OrganizationQueryProvider } from './app/organization-query/organization-query-context';
 
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement,
@@ -54,12 +55,25 @@ root.render(
         means everywhere. See ./app/audit/audit-context for the full
         rationale behind its deliberately different (state-free,
         fetch-on-demand) shape.
+
+        OrganizationQueryProvider is nested innermost of all — the Phase 1.4
+        addition backing the Organization Query pages and Dashboard Home. It
+        shares `AuditProvider`'s "thin, state-free, fetch-on-demand API-access
+        layer" shape exactly (`fetchOrganizationTree`/`fetchPoolCapacity`/...
+        rather than any cached session-derived state), for the identical
+        reason: each page wants its *own* `(loading, error, data)` lifecycle
+        scoped to whichever Organization Query endpoint it renders, not a
+        shared cache with five different invalidation stories. See
+        ./app/organization-query/organization-query-context for the full
+        rationale.
       */}
       <AuthProvider>
         <PermissionProvider>
           <FeatureFlagProvider>
             <AuditProvider>
-              <App />
+              <OrganizationQueryProvider>
+                <App />
+              </OrganizationQueryProvider>
             </AuditProvider>
           </FeatureFlagProvider>
         </PermissionProvider>

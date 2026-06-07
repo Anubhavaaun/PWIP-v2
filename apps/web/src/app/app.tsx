@@ -1,51 +1,113 @@
-// Uncomment this line to use CSS modules
-// import styles from './app.module.css';
-import NxWelcome from './nx-welcome';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { LoginPage } from './auth/login-page';
+import { ProtectedRoute } from './auth/protected-route';
+import { RequirePermission } from './auth/require-permission';
+import { UnauthorizedPage } from './auth/unauthorized-page';
+import { DashboardHome } from './dashboard/dashboard-home';
+import { AppShell } from './layout/app-shell';
+import { EmployeeUtilizationPage } from './organization/employee-utilization-page';
+import { OrganizationTreePage } from './organization/organization-tree-page';
+import { PoolCapacityPage } from './organization/pool-capacity-page';
+import { ProjectStaffingPage } from './organization/project-staffing-page';
+import { UtilizationSummaryPage } from './organization/utilization-summary-page';
 
-import { Route, Routes, Link } from 'react-router-dom';
-
+/**
+ * App
+ * =============================================================================
+ * Phase 1.4 — Dashboard Foundation & UI Shell. Top-level route table for the
+ * first usable PWIP web application, built entirely on the Phase 1.3
+ * Organization Query Layer.
+ *
+ * Route shape, by spec section:
+ *
+ *  - **Authentication Experience**: `/login` and `/unauthorized` are the only
+ *    routes reachable while signed out (or, for `/unauthorized`, reachable by
+ *    a signed-in user who lacks a route's required permission). Session
+ *    bootstrap and logout are not routes — they are `AuthContext` behaviours
+ *    already wired in `main.tsx` / `HeaderBar`.
+ *
+ *  - **Application Shell + Route Protection**: every other route nests under
+ *    one layout route, `<ProtectedRoute><AppShell /></ProtectedRoute>` — a
+ *    single authentication guard plus the persistent sidebar/header frame for
+ *    every page that needs them. `<AppShell>` renders an `<Outlet />` for the
+ *    nested page.
+ *
+ *  - **Dashboard Home**: the shell's index route (`/`).
+ *
+ *  - **The five Organization Query pages**: each wrapped in
+ *    `<RequirePermission permission="organization-query.read">` — the route-
+ *    level authorization guard that mirrors `OrganizationQueryController`'s
+ *    `@RequirePermissions('organization-query.read')` (Phase 1.3) and sends
+ *    an unauthorized visitor to `/unauthorized` rather than rendering a page
+ *    whose every fetch would 403. This is "**Permission-aware navigation**"
+ *    and "**Route Protection**" applied together: `<SidebarNav>` (via `<Can>`)
+ *    hides the links, and this guard backstops any visitor who arrives by
+ *    URL anyway — two layers reading the exact same permission code.
+ *
+ *  - A trailing wildcard redirects anything unmatched back to `/` — inside
+ *    the shell, `<ProtectedRoute>` takes over from there for signed-out
+ *    visitors exactly as it does for every other shell route.
+ * =============================================================================
+ */
 export function App() {
   return (
-    <div>
-      <NxWelcome title="@pwip/web" />
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/unauthorized" element={<UnauthorizedPage />} />
 
-      {/* START: routes */}
-      {/* These routes and navigation have been generated for you */}
-      {/* Feel free to move and update them to fit your needs */}
-      <br />
-      <hr />
-      <br />
-      <div role="navigation">
-        <ul>
-          <li>
-            <Link to="/">Home</Link>
-          </li>
-          <li>
-            <Link to="/page-2">Page 2</Link>
-          </li>
-        </ul>
-      </div>
-      <Routes>
+      <Route
+        element={
+          <ProtectedRoute>
+            <AppShell />
+          </ProtectedRoute>
+        }
+      >
+        <Route path="/" element={<DashboardHome />} />
+
         <Route
-          path="/"
+          path="/organization/tree"
           element={
-            <div>
-              This is the generated root route.{' '}
-              <Link to="/page-2">Click here for page 2.</Link>
-            </div>
+            <RequirePermission permission="organization-query.read">
+              <OrganizationTreePage />
+            </RequirePermission>
           }
         />
         <Route
-          path="/page-2"
+          path="/organization/pool-capacity"
           element={
-            <div>
-              <Link to="/">Click here to go back to root page.</Link>
-            </div>
+            <RequirePermission permission="organization-query.read">
+              <PoolCapacityPage />
+            </RequirePermission>
           }
         />
-      </Routes>
-      {/* END: routes */}
-    </div>
+        <Route
+          path="/organization/project-staffing"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <ProjectStaffingPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/organization/employee-utilization"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <EmployeeUtilizationPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/organization/utilization"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <UtilizationSummaryPage />
+            </RequirePermission>
+          }
+        />
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
   );
 }
 

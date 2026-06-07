@@ -1,0 +1,87 @@
+.login-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 1.5rem;
+  background: var(--shell-color-canvas, #f7f9fb);
+}
+
+.login-page__panel {
+  width: 100%;
+  max-width: 24rem;
+  padding: 2rem;
+  border: 1px solid var(--shell-color-border, #d8dee6);
+  border-radius: 0.75rem;
+  background: var(--shell-color-surface, #ffffff);
+  box-shadow: 0 1rem 2.5rem rgba(15, 23, 42, 0.08);
+}
+
+.login-page__title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.login-page__subtitle {
+  margin: 0.25rem 0 1.5rem;
+  font-size: 0.875rem;
+  color: var(--shell-color-muted, #5f6b7a);
+}
+
+.login-page__form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.login-page__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.login-page__label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--shell-color-text, #1f2933);
+}
+
+.login-page__input {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--shell-color-border, #d8dee6);
+  border-radius: 0.375rem;
+  font-size: 0.9375rem;
+}
+
+.login-page__input:focus-visible {
+  outline: 2px solid var(--shell-color-focus, #2f6fed);
+  outline-offset: 1px;
+}
+
+.login-page__error {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--command-color-danger-text, #b3261e);
+}
+
+.login-page__submit {
+  padding: 0.625rem 1rem;
+  border: none;
+  border-radius: 0.375rem;
+  background: var(--shell-color-active-text, #1d4fbf);
+  color: #ffffff;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.login-page__submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.login-page__submit:not(:disabled):hover {
+  background: var(--shell-color-active-text-hover, #163e93);
+}

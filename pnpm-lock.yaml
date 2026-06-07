@@ -298,7 +298,11 @@ importers:
 
   apps/api-e2e: {}
 
-  apps/web: {}
+  apps/web:
+    dependencies:
+      '@pwip/command-components':
+        specifier: workspace:*
+        version: link:../../libs/command-components
 
   libs/command-components: {}
 

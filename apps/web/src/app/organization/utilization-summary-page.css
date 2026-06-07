@@ -1,0 +1,78 @@
+.utilization-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.utilization-summary__section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.utilization-summary__section-title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.utilization-summary__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.875rem;
+}
+
+.utilization-summary__card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 1rem;
+  border: 1px solid var(--shell-color-border, #d8dee6);
+  border-radius: 0.5rem;
+  background: var(--shell-color-surface, #ffffff);
+}
+
+.utilization-summary__card-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.utilization-summary__card-name {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--shell-color-text, #1f2933);
+}
+
+.utilization-summary__metrics {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.625rem;
+  margin: 0;
+}
+
+.utilization-summary__metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.utilization-summary__metric dt {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--shell-color-muted, #8a96a3);
+}
+
+.utilization-summary__metric dd {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--shell-color-text, #1f2933);
+}
+
+.utilization-summary__metric--highlight dd {
+  color: var(--shell-color-active-text, #1d4fbf);
+}

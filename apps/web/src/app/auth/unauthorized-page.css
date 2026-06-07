@@ -1,0 +1,43 @@
+.unauthorized-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+  padding: 1.5rem;
+}
+
+.unauthorized-page__panel {
+  max-width: 28rem;
+  text-align: center;
+  padding: 2rem;
+  border: 1px solid var(--shell-color-border, #d8dee6);
+  border-radius: 0.75rem;
+  background: var(--shell-color-surface, #ffffff);
+}
+
+.unauthorized-page__title {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.unauthorized-page__description {
+  margin: 0 0 1.25rem;
+  font-size: 0.9375rem;
+  color: var(--shell-color-muted, #5f6b7a);
+}
+
+.unauthorized-page__link {
+  display: inline-block;
+  padding: 0.5rem 1rem;
+  border-radius: 0.375rem;
+  background: var(--shell-color-active-bg, #e3ecfd);
+  color: var(--shell-color-active-text, #1d4fbf);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.unauthorized-page__link:hover {
+  background: var(--shell-color-active-bg-hover, #d2e0fb);
+}

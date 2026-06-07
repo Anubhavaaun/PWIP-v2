@@ -1,0 +1,119 @@
+.command-data-table {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.command-data-table__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.command-data-table__filter {
+  flex: 0 1 18rem;
+  padding: 0.4375rem 0.75rem;
+  border: 1px solid var(--command-color-border, #d8dee6);
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
+}
+
+.command-data-table__count {
+  font-size: 0.8125rem;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+.command-data-table__scroll {
+  overflow-x: auto;
+  border: 1px solid var(--command-color-border, #d8dee6);
+  border-radius: 0.5rem;
+}
+
+.command-data-table__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.command-data-table__caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.command-data-table__header {
+  text-align: left;
+  background: var(--command-color-surface-muted, #f5f7fa);
+  font-weight: 600;
+  color: var(--command-color-text, #1f2933);
+  border-bottom: 1px solid var(--command-color-border, #d8dee6);
+  padding: 0;
+  white-space: nowrap;
+}
+
+.command-data-table__header--right {
+  text-align: right;
+}
+
+.command-data-table__header--center {
+  text-align: center;
+}
+
+.command-data-table__sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-weight: inherit;
+  color: inherit;
+  cursor: pointer;
+  padding: 0.625rem 0.875rem;
+  text-align: inherit;
+}
+
+.command-data-table__header--right .command-data-table__sort-button {
+  justify-content: flex-end;
+}
+
+.command-data-table__header--center .command-data-table__sort-button {
+  justify-content: center;
+}
+
+.command-data-table__header:not(:has(.command-data-table__sort-button)) {
+  padding: 0.625rem 0.875rem;
+}
+
+.command-data-table__sort-indicator {
+  font-size: 0.6875rem;
+  opacity: 0.6;
+}
+
+.command-data-table__cell {
+  padding: 0.625rem 0.875rem;
+  border-bottom: 1px solid var(--command-color-border-subtle, #e8edf2);
+  color: var(--command-color-text, #1f2933);
+  vertical-align: middle;
+}
+
+.command-data-table__cell--right {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.command-data-table__cell--center {
+  text-align: center;
+}
+
+.command-data-table__table tbody tr:last-child .command-data-table__cell {
+  border-bottom: none;
+}
+
+.command-data-table__table tbody tr:hover .command-data-table__cell {
+  background: var(--command-color-surface-muted, #f5f7fa);
+}
