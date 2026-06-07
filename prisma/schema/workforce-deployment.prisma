@@ -1,0 +1,13 @@
+// =============================================================================
+// PWIP — Domain: Workforce Deployment
+// =============================================================================
+// PLACEHOLDER FILE — structural foundation only.
+//
+// Scope (per frozen PWIP database architecture): employee records, deployment
+// assignments, allocation history, utilization tracking, availability state,
+// and transfer movement records that describe how people are deployed across
+// projects over time.
+//
+// Domain models will be added during the relevant implementation phase.
+// No tables are defined in this placeholder.
+// =============================================================================

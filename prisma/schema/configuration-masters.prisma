@@ -1,0 +1,14 @@
+// =============================================================================
+// PWIP — Domain: Configuration Masters
+// =============================================================================
+// PLACEHOLDER FILE — structural foundation only.
+//
+// Scope (per frozen PWIP database architecture): governed configuration
+// entities managed via the Configuration Center — Cost Slab Benchmarks,
+// Project Type masters, Complexity Mapping, Grade Cost Master, SSI
+// Thresholds, Health Thresholds, and Feature Flag masters/assignments —
+// all auditable.
+//
+// Domain models will be added during the relevant implementation phase.
+// No tables are defined in this placeholder.
+// =============================================================================

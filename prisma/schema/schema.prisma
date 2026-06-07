@@ -1,0 +1,25 @@
+// =============================================================================
+// PWIP — Base Prisma Schema
+// =============================================================================
+// This file declares the generator and datasource for the entire PWIP schema.
+// Domain model definitions live in the sibling *.prisma files within this
+// `schema/` folder — multi-file schema folder support is built into Prisma 7
+// and no longer requires a preview feature flag.
+//
+// The datasource connection URL is configured in `prisma.config.ts` at the
+// repository root (Prisma 7 convention — `datasource.url` is no longer set
+// directly in the schema file).
+//
+// FOUNDATION ONLY — no domain models are defined yet. Each sibling file below
+// is a placeholder for its domain and will be populated during the relevant
+// implementation phase, per the frozen PWIP database architecture (8 domains,
+// ~45 tables).
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}

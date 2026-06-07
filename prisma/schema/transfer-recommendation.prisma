@@ -1,0 +1,13 @@
+// =============================================================================
+// PWIP — Domain: Transfer & Recommendation
+// =============================================================================
+// PLACEHOLDER FILE — structural foundation only.
+//
+// Scope (per frozen PWIP database architecture): the Transfer Hub's
+// recommendation engine entities — transfer proposals, matching logic
+// records, approval workflows, and the recommendation history that links
+// Resource Gap Engine outputs to actionable workforce moves.
+//
+// Domain models will be added during the relevant implementation phase.
+// No tables are defined in this placeholder.
+// =============================================================================

@@ -1,0 +1,12 @@
+// =============================================================================
+// PWIP — Domain: Project & Financial Core
+// =============================================================================
+// PLACEHOLDER FILE — structural foundation only.
+//
+// Scope (per frozen PWIP database architecture): project master records,
+// project lifecycle/status, cost and value data, schedule milestones, and
+// the financial attributes that anchor project-level intelligence.
+//
+// Domain models will be added during the relevant implementation phase.
+// No tables are defined in this placeholder.
+// =============================================================================

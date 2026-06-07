@@ -1,0 +1,12 @@
+// =============================================================================
+// PWIP — Domain: Organizational Backbone
+// =============================================================================
+// PLACEHOLDER FILE — structural foundation only.
+//
+// Scope (per frozen PWIP database architecture): SBG / ZIC / Project hierarchy,
+// organizational units, role and designation masters, and the entities that
+// establish "who reports to whom, and where" across the organization.
+//
+// Domain models will be added during the relevant implementation phase.
+// No tables are defined in this placeholder.
+// =============================================================================

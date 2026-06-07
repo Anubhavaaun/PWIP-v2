@@ -1,106 +1,160 @@
-# New Nx Repository
+# PWIP — Project Workforce Intelligence Platform
 
-<a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>
+This is the foundation repository for **PWIP**, built as an **Nx integrated monorepo** following the frozen PWIP MVP Architecture.
 
-✨ Your new, shiny [Nx workspace](https://nx.dev) is ready ✨.
+> **Status**: Repository foundation only. No business modules, screens, database tables, or authentication have been implemented yet — this workspace establishes the structural scaffold for Phase 0 implementation.
 
-[Learn more about this workspace setup and its capabilities](https://nx.dev/nx-api/js?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) or run `npx nx graph` to visually explore what was created. Now, let's get you up to speed!
-## Finish your Nx platform setup
+---
 
-🚀 [Finish setting up your workspace](https://cloud.nx.app/connect/J10MSzq0vI) to get faster builds with remote caching, distributed task execution, and self-healing CI. [Learn more about Nx Cloud](https://nx.dev/ci/intro/why-nx-cloud).
-## Generate a library
+## Technology Stack
+
+| Layer            | Technology                          |
+|------------------|-------------------------------------|
+| Monorepo         | Nx (integrated `apps/` + `libs/`)   |
+| Package manager  | pnpm (workspaces)                   |
+| Frontend         | React 19 + TypeScript + Vite        |
+| Backend          | NestJS                              |
+| Database         | PostgreSQL                          |
+| ORM              | Prisma (multi-file schema folder)   |
+| Cache / Queue    | Redis                               |
+| Component docs   | Storybook (`@storybook/react-vite`) |
+| Containerization | Docker / Docker Compose             |
+
+---
+
+## Repository Structure
+
+```
+PWIP-v2/
+├── apps/
+│   ├── web/            React (Vite) frontend — @pwip/web
+│   ├── api/            NestJS backend — @pwip/api
+│   └── api-e2e/        End-to-end test project for the API
+│
+├── libs/
+│   ├── shared-types/         Cross-cutting TypeScript types — @pwip/shared-types
+│   ├── shared-constants/     Cross-cutting constants — @pwip/shared-constants
+│   ├── design-tokens/        PWIP design system tokens — @pwip/design-tokens
+│   └── command-components/   Reusable "Command Component" UI library
+│                             (Storybook-enabled) — @pwip/command-components
+│
+├── prisma/
+│   └── schema/         Multi-file Prisma schema (one file per domain)
+│       ├── schema.prisma                    Generator + datasource declaration
+│       ├── organizational-backbone.prisma
+│       ├── workforce-deployment.prisma
+│       ├── project-financial-core.prisma
+│       ├── configuration-masters.prisma
+│       ├── calculated-metrics.prisma
+│       ├── transfer-recommendation.prisma
+│       ├── governance-audit-access.prisma
+│       └── data-integration-quality.prisma
+│
+├── docker/
+│   ├── docker-compose.yml    PostgreSQL + Redis (+ optional app services)
+│   ├── api.Dockerfile        Multi-stage build for @pwip/api
+│   ├── web.Dockerfile        Multi-stage build for @pwip/web (Nginx runtime)
+│   ├── nginx/web.conf        Static hosting config for the web build
+│   ├── postgres/init/        SQL init scripts mounted into the Postgres container
+│   └── .dockerignore
+│
+├── prisma.config.ts    Prisma CLI configuration (schema path, datasource, migrations)
+├── .env.example        Template for required environment variables
+├── nx.json
+├── package.json
+├── pnpm-workspace.yaml
+└── README.md
+```
+
+---
+
+## Prerequisites
+
+- **Node.js** ≥ 24 (this workspace was created and validated against `v24.16.0`)
+- **pnpm** (workspace package manager)
+- **Docker** + **Docker Compose** (for PostgreSQL and Redis locally)
+
+---
+
+## Getting Started
+
+### 1. Install dependencies
 
 ```sh
-npx nx g @nx/js:lib packages/pkg1 --publishable --importPath=@my-org/pkg1
+pnpm install
 ```
 
-## Run tasks
-
-To build the library use:
+### 2. Configure environment variables
 
 ```sh
-npx nx build pkg1
+cp .env.example .env
 ```
 
-To run any task with Nx use:
+Edit `.env` to match your local setup. The default values match the services defined in `docker/docker-compose.yml`.
+
+### 3. Start supporting services (PostgreSQL + Redis)
 
 ```sh
-npx nx <target> <project-name>
+docker compose -f docker/docker-compose.yml up -d postgres redis
 ```
 
-These targets are either [inferred automatically](https://nx.dev/concepts/inferred-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) or defined in the `project.json` or `package.json` files.
-
-[More about running tasks in the docs &raquo;](https://nx.dev/features/run-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## Versioning and releasing
-
-To version and release the library use
-
-```
-npx nx release
-```
-
-Pass `--dry-run` to see what would happen without actually releasing the library.
-
-[Learn more about Nx release &raquo;](https://nx.dev/features/manage-releases?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## Keep TypeScript project references up to date
-
-Nx automatically updates TypeScript [project references](https://www.typescriptlang.org/docs/handbook/project-references.html) in `tsconfig.json` files to ensure they remain accurate based on your project dependencies (`import` or `require` statements). This sync is automatically done when running tasks such as `build` or `typecheck`, which require updated references to function correctly.
-
-To manually trigger the process to sync the project graph dependencies information to the TypeScript project references, run the following command:
+### 4. Generate the Prisma Client
 
 ```sh
-npx nx sync
+pnpm prisma:generate
 ```
 
-You can enforce that the TypeScript project references are always in the correct state when running in CI by adding a step to your CI job configuration that runs the following command:
+> The Prisma schema is organized as **multiple files under `prisma/schema/`**, one per domain area, per the frozen PWIP database architecture (8 domains). These currently contain placeholder declarations only — domain models will be added during their respective implementation phases.
+
+### 5. Run the applications
 
 ```sh
-npx nx sync:check
+# Frontend (React + Vite)
+npx nx serve @pwip/web
+
+# Backend (NestJS)
+npx nx serve @pwip/api
 ```
 
-[Learn more about nx sync](https://nx.dev/reference/nx-commands#sync)
-
-## Nx Cloud
-
-Nx Cloud ensures a [fast and scalable CI](https://nx.dev/ci/intro/why-nx-cloud?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) pipeline. It includes features such as:
-
-- [Remote caching](https://nx.dev/ci/features/remote-cache?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task distribution across multiple machines](https://nx.dev/ci/features/distribute-task-execution?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Automated e2e test splitting](https://nx.dev/ci/features/split-e2e-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task flakiness detection and rerunning](https://nx.dev/ci/features/flaky-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-### Set up CI (non-Github Actions CI)
-
-**Note:** This is only required if your CI provider is not GitHub Actions.
-
-Use the following command to configure a CI workflow for your workspace:
+### 6. Run Storybook for the Command Components library
 
 ```sh
-npx nx g ci-workflow
+npx nx storybook @pwip/command-components
 ```
 
-[Learn more about Nx on CI](https://nx.dev/ci/intro/ci-with-nx#ready-get-started-with-your-provider?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+---
 
-## Install Nx Console
+## Useful Commands
 
-Nx Console is an editor extension that enriches your developer experience. It lets you run tasks, generate code, and improves code autocompletion in your IDE. It is available for VSCode and IntelliJ.
+| Purpose                              | Command                                              |
+|--------------------------------------|------------------------------------------------------|
+| List all Nx projects                 | `npx nx show projects`                               |
+| Visualize the project graph          | `npx nx graph`                                       |
+| Run tests for a project              | `npx nx test <project>`                              |
+| Build a project                      | `npx nx build <project>`                             |
+| Validate Prisma schema               | `pnpm prisma:validate`                               |
+| Format Prisma schema                 | `pnpm prisma:format`                                 |
+| Open Prisma Studio                   | `pnpm prisma:studio`                                 |
+| Run a dev migration (once schema is populated) | `pnpm prisma:migrate:dev`                  |
 
-[Install Nx Console &raquo;](https://nx.dev/getting-started/editor-setup?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+---
 
-## Useful links
+## Architecture Notes
 
-Learn more:
+- This workspace follows the **integrated monorepo** convention (`apps/` + `libs/`), as approved in the PWIP Technical Architecture and Phase 0 setup blueprint — *not* the package-based (`packages/*`) convention.
+- The Prisma schema uses **folder-based multi-file organization**, with one file per database domain, mirroring the 8-domain database architecture established at architecture freeze.
+- `command-components` is the home for PWIP's reusable "Command Component" instruments (per the approved design system) and is Storybook-enabled for isolated component development and visual review.
+- Application services in `docker/docker-compose.yml` are commented out by default; local development runs `web` and `api` directly via Nx for fast iteration. The containerized definitions exist for container-parity testing and pilot deployment rehearsal.
 
-- [Learn more about this workspace setup](https://nx.dev/nx-api/js?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Learn about Nx on CI](https://nx.dev/ci/intro/ci-with-nx?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Releasing Packages with Nx release](https://nx.dev/features/manage-releases?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [What are Nx plugins?](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+---
 
-And join the Nx community:
+## What's *Not* Here Yet
 
-- [Discord](https://go.nx.dev/community)
-- [Follow us on X](https://twitter.com/nxdevtools) or [LinkedIn](https://www.linkedin.com/company/nrwl)
-- [Our Youtube channel](https://www.youtube.com/@nxdevtools)
-- [Our blog](https://nx.dev/blog?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+Per the scoping for this foundation phase, the following are intentionally **not** implemented:
+
+- Business modules / feature screens
+- Database tables (Prisma schema files are placeholders)
+- Authentication / authorization
+- RBAC, audit, feature flag, or data-integration runtime logic
+
+These will be built out across the phases defined in the PWIP Implementation Execution Plan, beginning with Phase 0 foundational work on top of this scaffold.

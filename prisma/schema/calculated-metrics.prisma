@@ -1,0 +1,14 @@
+// =============================================================================
+// PWIP — Domain: Calculated Metrics
+// =============================================================================
+// PLACEHOLDER FILE — structural foundation only.
+//
+// Scope (per frozen PWIP database architecture): derived and computed
+// intelligence — Project Health Scores, Project Health Drivers (Resource Gap /
+// Schedule Stress / MPP / Data Quality contributions), Resource Gap
+// calculations, Data Quality Scores (Project / ZIC / SBG / Org levels), and
+// other system-computed indicators surfaced across modules.
+//
+// Domain models will be added during the relevant implementation phase.
+// No tables are defined in this placeholder.
+// =============================================================================

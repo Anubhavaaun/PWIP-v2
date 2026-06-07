@@ -1,0 +1,90 @@
+# =============================================================================
+# PWIP — Local Development Docker Compose
+# =============================================================================
+# Brings up the supporting services (PostgreSQL, Redis) needed for local
+# PWIP development, plus optional containerized app services for parity
+# testing. Application services are commented out by default — local
+# development typically runs `web` and `api` directly via Nx for fast
+# iteration, and uses these containers only for their data services.
+#
+# Usage:
+#   docker compose -f docker/docker-compose.yml up -d postgres redis
+# =============================================================================
+
+name: pwip
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: pwip-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pwip
+      POSTGRES_PASSWORD: pwip
+      POSTGRES_DB: pwip
+    ports:
+      - '5432:5432'
+    volumes:
+      - pwip_postgres_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U pwip -d pwip']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: pwip-redis
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '6379:6379'
+    volumes:
+      - pwip_redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---------------------------------------------------------------------------
+  # Application services — disabled by default for local dev (run via Nx
+  # instead for fast iteration). Enable for container-parity testing or
+  # pilot-style deployment rehearsals.
+  # ---------------------------------------------------------------------------
+  # api:
+  #   build:
+  #     context: ..
+  #     dockerfile: docker/api.Dockerfile
+  #   container_name: pwip-api
+  #   restart: unless-stopped
+  #   env_file:
+  #     - ../.env
+  #   environment:
+  #     DATABASE_URL: postgresql://pwip:pwip@postgres:5432/pwip?schema=public
+  #     REDIS_URL: redis://redis:6379
+  #   ports:
+  #     - '3000:3000'
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+  #
+  # web:
+  #   build:
+  #     context: ..
+  #     dockerfile: docker/web.Dockerfile
+  #   container_name: pwip-web
+  #   restart: unless-stopped
+  #   ports:
+  #     - '4200:80'
+  #   depends_on:
+  #     - api
+
+volumes:
+  pwip_postgres_data:
+    name: pwip_postgres_data
+  pwip_redis_data:
+    name: pwip_redis_data

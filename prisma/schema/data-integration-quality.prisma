@@ -1,0 +1,14 @@
+// =============================================================================
+// PWIP — Domain: Data Integration & Quality
+// =============================================================================
+// PLACEHOLDER FILE — structural foundation only.
+//
+// Scope (per frozen PWIP database architecture): the Data Integration Layer
+// (Data_Source_Master, Import_Template_Master, Import_Run_Log,
+// Import_Error_Log, Validation_Rule_Master) and the Data Quality Framework
+// entities that score and track data completeness/accuracy across the
+// organization.
+//
+// Domain models will be added during the relevant implementation phase.
+// No tables are defined in this placeholder.
+// =============================================================================

@@ -1,0 +1,13 @@
+// =============================================================================
+// PWIP — Domain: Governance, Audit & Access
+// =============================================================================
+// PLACEHOLDER FILE — structural foundation only.
+//
+// Scope (per frozen PWIP database architecture): users, roles, permissions,
+// RBAC scope assignments, the append-only audit trail tables written via the
+// shared Audit Interceptor, alert/governance records, and access-control
+// entities that underpin the three-layer authorization stack.
+//
+// Domain models will be added during the relevant implementation phase.
+// No tables are defined in this placeholder.
+// =============================================================================
