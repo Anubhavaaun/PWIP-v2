@@ -3,21 +3,29 @@
  * =============================================================================
  * Phase 0.2 — Authentication Foundation
  * Phase 0.3 — Authorization & RBAC Foundation
+ * Phase 0.4 — Feature Flag Foundation
  *
- * Loads the minimum data required for the auth + authorization foundation to
- * be usable end to end:
+ * Loads the minimum data required for the auth + authorization + feature-flag
+ * foundations to be usable end to end:
  *   1. The six baseline roles (Admin, CGM, Director, PMO Head, Planner, Viewer)
  *   2. One development Admin user, assigned the Admin role
  *   3. A representative permission catalogue across five domains
  *      (project, employee, transfer, mpp, governance)
  *   4. Representative role → permission grants, exercising the full
  *      User → UserRole → Role → RolePermission → Permission chain
+ *   5. Six example feature flags — one per future business module
+ *      (employee-intelligence, project-intelligence, resource-gap,
+ *      transfer-hub, mpp-intelligence, governance) — with a deliberately
+ *      varied spread of global/role/user states (see FEATURE_FLAG_CATALOGUE's
+ *      header comment) that exercises every tier of
+ *      `FeatureFlagResolutionService`'s evaluation logic end to end
  *
  * Idempotent by design — every write uses `upsert` keyed on a unique field
- * (`Role.code` / `User.username` / `Permission.code` / the `RolePermission`
- * composite key), so running this script multiple times (e.g. after
- * `prisma migrate reset`) converges to the same state rather than erroring
- * on duplicates or piling up redundant rows.
+ * (`Role.code` / `User.username` / `Permission.code` / `FeatureFlag.code` /
+ * the `RolePermission`/`FeatureFlagAssignment` composite-unique keys), so
+ * running this script multiple times (e.g. after `prisma migrate reset`)
+ * converges to the same state rather than erroring on duplicates or piling
+ * up redundant rows.
  *
  * Run via: `pnpm prisma:seed` (wired to `prisma.config.ts` → migrations.seed,
  * so `prisma migrate dev` / `prisma migrate reset` invoke it automatically).
@@ -193,6 +201,73 @@ const ROLE_PERMISSION_ASSIGNMENTS: Record<string, string[]> = {
   ],
 };
 
+/**
+ * The six example feature flags named explicitly in the Phase 0.4 spec — one
+ * per future business module. Deliberately spread across every state
+ * `FeatureFlagResolutionService` can resolve, so the seeded database
+ * exercises (and the validation report can point at) all three evaluation
+ * tiers without writing a single line of fixture-only test code:
+ *
+ *   - governance              → globally ON   (foundational; available to everyone from day one)
+ *   - project-intelligence    → globally ON   (broadly available)
+ *   - employee-intelligence   → globally OFF, role-overridden  (early access: PLANNER, PMO_HEAD — "role overrides work")
+ *   - transfer-hub            → globally OFF, role-overridden  (early access: ADMIN, CGM, DIRECTOR — senior-role rollout)
+ *   - resource-gap            → globally OFF, user-overridden  (early access: the dev Admin user only — "user overrides work")
+ *   - mpp-intelligence        → globally OFF, no overrides     (fully gated — "global disable works", nobody sees it yet)
+ *
+ * `roleAssignments`/`userAssignments` are role *codes* / usernames — resolved
+ * to IDs at seed time via the maps `seedRoles`/`seedDevAdmin` already build,
+ * exactly like `ROLE_PERMISSION_ASSIGNMENTS` resolves permission codes.
+ */
+const FEATURE_FLAG_CATALOGUE: {
+  code: string;
+  name: string;
+  description: string;
+  isEnabled: boolean;
+  roleAssignments?: string[];
+  userAssignments?: string[];
+}[] = [
+  {
+    code: 'governance',
+    name: 'Governance',
+    description: 'Governance, compliance, and audit-trail review module.',
+    isEnabled: true,
+  },
+  {
+    code: 'project-intelligence',
+    name: 'Project Intelligence',
+    description: 'Project-level analytics, health, and oversight dashboards.',
+    isEnabled: true,
+  },
+  {
+    code: 'employee-intelligence',
+    name: 'Employee Intelligence',
+    description: 'Employee analytics, skills, and deployment insight dashboards.',
+    isEnabled: false,
+    roleAssignments: ['PLANNER', 'PMO_HEAD'],
+  },
+  {
+    code: 'transfer-hub',
+    name: 'Transfer Hub',
+    description: 'End-to-end employee transfer request workflow and approvals.',
+    isEnabled: false,
+    roleAssignments: ['ADMIN', 'CGM', 'DIRECTOR'],
+  },
+  {
+    code: 'resource-gap',
+    name: 'Resource Gap Engine',
+    description: 'Workforce supply/demand gap detection and recommendations.',
+    isEnabled: false,
+    userAssignments: ['admin'],
+  },
+  {
+    code: 'mpp-intelligence',
+    name: 'MPP Intelligence',
+    description: 'Manpower planning analytics, projections, and publication workflow.',
+    isEnabled: false,
+  },
+];
+
 /** The single development Admin account created by this seed. */
 const DEV_ADMIN = {
   username: 'admin',
@@ -278,6 +353,77 @@ async function seedRolePermissionGrants(
   }
 }
 
+/**
+ * Upserts every entry in `FEATURE_FLAG_CATALOGUE`, then grants the declared
+ * role-/user-level early-access overrides via `FeatureFlagAssignment`
+ * upserts (keyed on the schema's `@@unique([featureFlagId, roleId])` /
+ * `@@unique([featureFlagId, userId])` constraints — see the Phase 0.4 header
+ * comment in `governance-audit-access.prisma` for why those are sufficient
+ * without a CHECK constraint). Exercises the full
+ * FeatureFlag → FeatureFlagAssignment chain end to end, and — transitively —
+ * every tier `FeatureFlagResolutionService` evaluates (global / role-override
+ * / user-override), exactly the spread the Phase 0.4 validation checklist
+ * needs to demonstrate "Global enable/disable works" / "Role overrides work"
+ * / "User overrides work" against real seeded data.
+ *
+ * Resolves role codes via the same `rolesByCode` map `seedRoles` builds
+ * (mirroring `seedRolePermissionGrants`'s lookup pattern); resolves usernames
+ * by direct lookup, since `seedDevAdmin` does not need to return its user
+ * record for any other purpose and re-querying here keeps that function's
+ * contract minimal.
+ */
+async function seedFeatureFlags(rolesByCode: Map<string, { id: string }>): Promise<void> {
+  for (const flag of FEATURE_FLAG_CATALOGUE) {
+    const record = await prisma.featureFlag.upsert({
+      where: { code: flag.code },
+      update: {
+        name: flag.name,
+        description: flag.description,
+        isEnabled: flag.isEnabled,
+      },
+      create: {
+        code: flag.code,
+        name: flag.name,
+        description: flag.description,
+        isEnabled: flag.isEnabled,
+      },
+    });
+    console.log(`  ✔ Feature flag ready: ${flag.code} (globally ${flag.isEnabled ? 'ON' : 'off'})`);
+
+    for (const roleCode of flag.roleAssignments ?? []) {
+      const role = rolesByCode.get(roleCode);
+      if (!role) {
+        throw new Error(
+          `Role '${roleCode}' (assigned to feature flag '${flag.code}') was not seeded — check for a typo.`,
+        );
+      }
+
+      await prisma.featureFlagAssignment.upsert({
+        where: { featureFlagId_roleId: { featureFlagId: record.id, roleId: role.id } },
+        update: {},
+        create: { featureFlagId: record.id, roleId: role.id, userId: null },
+      });
+      console.log(`    ↳ Role override granted: ${flag.code} → ${roleCode}`);
+    }
+
+    for (const username of flag.userAssignments ?? []) {
+      const user = await prisma.user.findUnique({ where: { username } });
+      if (!user) {
+        throw new Error(
+          `User '${username}' (assigned to feature flag '${flag.code}') was not seeded — check for a typo.`,
+        );
+      }
+
+      await prisma.featureFlagAssignment.upsert({
+        where: { featureFlagId_userId: { featureFlagId: record.id, userId: user.id } },
+        update: {},
+        create: { featureFlagId: record.id, userId: user.id, roleId: null },
+      });
+      console.log(`    ↳ User override granted: ${flag.code} → ${username}`);
+    }
+  }
+}
+
 async function seedDevAdmin(adminRoleId: string): Promise<void> {
   const passwordHash = await bcrypt.hash(DEV_ADMIN.password, SALT_ROUNDS);
 
@@ -324,6 +470,9 @@ async function main(): Promise<void> {
 
   console.log('Granting representative role → permission assignments...');
   await seedRolePermissionGrants(rolesByCode, permissionsByCode);
+
+  console.log('Seeding example feature flags and early-access overrides...');
+  await seedFeatureFlags(rolesByCode);
 
   console.log('— PWIP seed: complete —');
   console.log('');

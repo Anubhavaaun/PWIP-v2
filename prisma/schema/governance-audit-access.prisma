@@ -41,6 +41,45 @@
 // RolePermission mirrors UserRole's explicit-join-table pattern (composite
 // PK + `grantedAt`) for the same reason: consistency, and so future phases
 // can extend it with `grantedBy` / scope qualifiers without a breaking change.
+//
+// PHASE 0.4 — Feature Flag Foundation
+// ---------------------------------------------------------------------------
+// Adds FeatureFlag and FeatureFlagAssignment — a platform-wide capability
+// switch so PWIP functionality can be enabled, disabled, or released
+// gradually (global toggle → role-level early access → user-level early
+// access), without coupling release management to the permission model
+// (a feature being "off" is a release-state question; a permission being
+// "denied" is an authorization question — keeping them separate models lets
+// each evolve independently).
+//
+// FeatureFlagAssignment is intentionally an *additive, presence-based grant*
+// rather than a row carrying its own enabled/disabled boolean: a row simply
+// means "this role/user is opted into this flag," which is exactly the
+// "gradual release" shape the spec asks for (start with `isEnabled = false`
+// globally, opt in early-access roles/users, then flip the global switch once
+// it is ready for everyone). `FeatureFlagResolutionService` therefore
+// resolves a flag as the logical OR of: a user-level assignment, a
+// role-level assignment (across any of the user's roles), or the flag's
+// global `isEnabled`. A documented consequence of this additive shape is
+// that there is currently no way to *exclude* a specific user/role from a
+// globally-enabled flag — that would require an explicit allow/deny
+// indicator on the assignment row itself (e.g. an `overrideType` or
+// `isEnabled` column), which can be added later without a breaking change,
+// exactly as `UserRole`/`RolePermission` were designed to be extensible.
+//
+// `roleId`/`userId` are both nullable and mutually exclusive — a row is
+// either a role-level or a user-level assignment, never both, never neither.
+// That XOR invariant is enforced at the application layer
+// (`FeatureFlagService`) rather than via a database CHECK constraint, to
+// avoid hand-authoring schema/migration drift in an environment where
+// `prisma migrate dev` cannot run against a live database (see the Phase
+// 0.2/0.3 migration-generation notes). The two `@@unique` constraints below
+// still do useful work without a CHECK: Postgres treats NULLs as distinct in
+// unique indexes, so `@@unique([featureFlagId, roleId])` only constrains the
+// *role-level* rows (preventing the same role from being assigned to the
+// same flag twice) while leaving user-level rows (`roleId IS NULL`)
+// unconstrained by it — and symmetrically for `@@unique([featureFlagId,
+// userId])`.
 // =============================================================================
 
 model User {
@@ -53,6 +92,7 @@ model User {
   updatedAt    DateTime @updatedAt
 
   roles UserRole[]
+  featureFlagAssignments FeatureFlagAssignment[]
 
   @@map("users")
 }
@@ -65,6 +105,7 @@ model Role {
 
   users       UserRole[]
   permissions RolePermission[]
+  featureFlagAssignments FeatureFlagAssignment[]
 
   @@map("roles")
 }
@@ -122,4 +163,45 @@ model UserRole {
 
   @@id([userId, roleId])
   @@map("user_roles")
+}
+
+// Platform-wide capability switch (Phase 0.4 — Feature Flag Foundation).
+// `code` is the stable, machine-readable identifier guards/providers check
+// against at runtime (e.g. "employee-intelligence"); `isEnabled` is the
+// global default used whenever no role/user assignment overrides it.
+model FeatureFlag {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  description String?
+  isEnabled   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  assignments FeatureFlagAssignment[]
+
+  @@map("feature_flags")
+}
+
+// Additive, presence-based early-access grant — see the Phase 0.4 header
+// comment above for the full rationale (why no boolean on this row, why
+// `roleId`/`userId` are nullable-and-mutually-exclusive, and why the
+// `@@unique` pairs below are sufficient without a CHECK constraint).
+model FeatureFlagAssignment {
+  id            String  @id @default(uuid())
+  featureFlagId String
+  roleId        String?
+  userId        String?
+
+  featureFlag FeatureFlag @relation(fields: [featureFlagId], references: [id], onDelete: Cascade)
+  role        Role?       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  user        User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([featureFlagId, roleId])
+  @@unique([featureFlagId, userId])
+  @@index([roleId])
+  @@index([userId])
+  @@map("feature_flag_assignments")
 }
