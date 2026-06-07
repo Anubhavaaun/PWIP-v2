@@ -130,8 +130,13 @@ npx nx storybook @pwip/command-components
 |--------------------------------------|------------------------------------------------------|
 | List all Nx projects                 | `npx nx show projects`                               |
 | Visualize the project graph          | `npx nx graph`                                       |
+| Lint a project                       | `npx nx lint <project>`                              |
+| Lint everything                      | `npx nx run-many -t lint --all`                      |
 | Run tests for a project              | `npx nx test <project>`                              |
+| Run all tests                        | `npx nx run-many -t test --all`                      |
 | Build a project                      | `npx nx build <project>`                             |
+| Build everything                     | `npx nx run-many -t build --all`                     |
+| Run the full validation gate         | `npx nx run-many -t lint build test --all`           |
 | Validate Prisma schema               | `pnpm prisma:validate`                               |
 | Format Prisma schema                 | `pnpm prisma:format`                                 |
 | Open Prisma Studio                   | `pnpm prisma:studio`                                 |
@@ -145,6 +150,7 @@ npx nx storybook @pwip/command-components
 - The Prisma schema uses **folder-based multi-file organization**, with one file per database domain, mirroring the 8-domain database architecture established at architecture freeze.
 - `command-components` is the home for PWIP's reusable "Command Component" instruments (per the approved design system) and is Storybook-enabled for isolated component development and visual review.
 - Application services in `docker/docker-compose.yml` are commented out by default; local development runs `web` and `api` directly via Nx for fast iteration. The containerized definitions exist for container-parity testing and pilot deployment rehearsal.
+- **Linting** is provided by `@nx/eslint` using ESLint's flat-config format. The root `eslint.config.mjs` defines the workspace baseline (TypeScript + JavaScript rule sets and Nx's `@nx/enforce-module-boundaries` rule); every `app`/`lib` has its own `eslint.config.mjs` that extends the root config and layers on framework-specific rules (e.g. the React rule set for `web` and `command-components`). The `lint` target is inferred automatically via `@nx/eslint/plugin` — run `npx nx lint <project>` or `npx nx run-many -t lint --all`.
 
 ---
 

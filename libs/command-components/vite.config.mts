@@ -46,6 +46,11 @@ export default defineConfig(() => ({
     watch: false,
     globals: true,
     environment: 'jsdom',
+    // This library is currently a placeholder (generated with --component=false)
+    // awaiting its first Command Component implementations in a later phase —
+    // passWithNoTests avoids a false-negative CI failure on an empty test suite,
+    // mirroring the @pwip/api convention (`jest --passWithNoTests=true`).
+    passWithNoTests: true,
     include: ['{src,tests}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
     reporters: ['default'],
     coverage: {
