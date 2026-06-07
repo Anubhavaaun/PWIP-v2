@@ -1,12 +1,197 @@
 // =============================================================================
 // PWIP — Domain: Project & Financial Core
 // =============================================================================
-// PLACEHOLDER FILE — structural foundation only.
-//
 // Scope (per frozen PWIP database architecture): project master records,
 // project lifecycle/status, cost and value data, schedule milestones, and
 // the financial attributes that anchor project-level intelligence.
 //
-// Domain models will be added during the relevant implementation phase.
-// No tables are defined in this placeholder.
+// PHASE 2.1 — Project & Financial Core: Schema & Migration Foundation
+// ---------------------------------------------------------------------------
+// Populates this placeholder with the three models that extend the Phase 1
+// `Project` master record (in `organizational-backbone.prisma`) into a
+// financially-governed, lifecycle-managed entity:
+//
+//   Project 1 ──── 1 ProjectFinancial          (cost/value/variance data)
+//   Project 1 ──── N ProjectMilestone          (schedule milestones)
+//   Project 1 ──── N ProjectStatusTransition   (append-only lifecycle history)
+//
+// This is **schema and migration foundation only** — no services, controllers,
+// or API endpoints are introduced in this phase (those are Phase 2.2/2.3).
+// `Project.status` itself is intentionally UNCHANGED by this phase: it remains
+// the free-form `String` it has been since Phase 1 (see the design-review
+// note below on why a `ProjectLifecycleStatus` enum was deliberately rejected).
+//
+// --- Conventions carried forward unchanged from Phases 0.2-1.1 ---
+//   - `id String @id @default(uuid())`, `@@map("snake_case_plural")` table
+//     names, uniform `createdAt`/`updatedAt` on every mutable record — matches
+//     `Project`/`Allocation`/`Employee` exactly (these are not static catalogs).
+//   - `onDelete: Restrict` on every relation below, paired with the
+//     soft-delete-shaped posture appropriate to each model's nature (see the
+//     per-model notes) — the exact "first-class record, never silently
+//     cascade-deleted" posture `organizational-backbone.prisma`'s header
+//     calls out as the deliberate departure from the join-table convention.
+//
+// --- Design-review note: NO new Prisma enums are introduced here ---
+// The obvious-looking design would add `ProjectLifecycleStatus` and
+// `MilestoneStatus` enums. That was explicitly considered and REJECTED during
+// the Phase 2.1 design review, for the same reason `organizational-backbone.
+// prisma`'s header gives for keeping `Project.status`/`Allocation.status`/
+// `Allocation.allocationType` as free-form `String`: these are exactly the
+// kind of bespoke, evolving, workflow-shaped vocabularies a closed enum is a
+// poor fit for — "a closed enum would force a migration every time a business
+// process needs one more state or type." Introducing an enum for milestones
+// or transitions while `Project.status` itself stays `String` would also
+// create an inconsistent precedent within the very same migration. So:
+//
+//   - `ProjectMilestone.status`            → `String` (service-owned vocabulary:
+//       PLANNED | IN_PROGRESS | COMPLETED | DELAYED | CANCELLED)
+//   - `ProjectStatusTransition.fromStatus`/`toStatus` → `String`
+//       (service-owned vocabulary: DRAFT | PENDING_APPROVAL | APPROVED |
+//        REJECTED | ACTIVE | ON_HOLD | COMPLETED | CANCELLED — the lifecycle
+//        state machine these rows describe is owned by `ProjectLifecycleService`
+//        in a later sub-phase, exactly as `AllocationService` owns the
+//        cross-row rules `Allocation`'s free-form `status` cannot express)
+//   - `ProjectFinancial.currency`          → `String @default("INR")`
+//       (mirrors `Permission.resource`/`.action` being free-form despite being
+//        a bounded-ish vocabulary — currency-list validation is a service-layer
+//        concern, not a schema-level one, avoiding a migration every time a
+//        new currency needs supporting)
+//
+// Net effect: zero enums added anywhere in this migration — full consistency
+// with the established convention, zero precedent-breaking.
 // =============================================================================
+
+/// 1:1 financial extension of `Project`, added in Phase 2.1. Carries the
+/// structured cost/value breakdown that supersedes relying on `Project.
+/// projectValue` alone for anything beyond the coarse, single-figure view
+/// AMENDMENT 1 (Phase 1) intentionally kept that column scoped to.
+///
+/// === Soft-delete posture: `isActive` (master-record pattern) ===
+/// `ProjectFinancial` follows the SAME posture as `Project`/`SBG`/`ZIC`/
+/// `Employee` — a first-class record that can be retired/superseded
+/// (e.g. a re-baselined budget record) without ever being destroyed,
+/// preserving the exact history the future variance/audit story depends on.
+/// This is deliberately NOT the `Allocation`-style "status field, no
+/// `isActive`" posture — see `ProjectMilestone` below for why that posture
+/// fits THAT model instead: the difference is "does this model already carry
+/// its own workflow-shaped status vocabulary that a retirement-state would
+/// redundantly overlap?" `ProjectFinancial` does not; `ProjectMilestone` does.
+///
+/// `budgetedCost` is MANDATORY `Decimal` — never null — mirroring AMENDMENT
+/// 1's reasoning for `Project.projectValue` exactly: every downstream
+/// variance/health calculation needs a baseline figure to compare against,
+/// for every project it ever reasons over, not optionally. `actualCost` and
+/// `contractValue` are nullable — genuinely unknown until incurred / not
+/// every project is contract-bound. Three hand-authored `CHECK` constraints
+/// (see this migration's header) back the "mandatory AND non-negative" /
+/// "nullable but never negative" invariants at the database layer — the
+/// same "must never corrupt the calculations built on it" posture that
+/// motivated `projects_projectValue_nonNegative` in Phase 1.1.
+model ProjectFinancial {
+  id            String   @id @default(uuid())
+  budgetedCost  Decimal  @db.Decimal(18, 2)
+  actualCost    Decimal? @db.Decimal(18, 2)
+  contractValue Decimal? @db.Decimal(18, 2)
+  currency      String   @default("INR")
+  varianceNotes String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  projectId String  @unique
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@map("project_financials")
+}
+
+/// Schedule milestone, 1:N with `Project`, added in Phase 2.1. Lays the
+/// groundwork for the future "Schedule Stress" / delay-factor computations
+/// `calculated-metrics.prisma`'s placeholder header names as consumers of
+/// exactly this kind of planned-vs-actual schedule data.
+///
+/// === Soft-delete posture: status-transition, NO `isActive` (Allocation
+///     pattern) ===
+/// `ProjectMilestone` already carries its own workflow-shaped `status`
+/// vocabulary (including a `CANCELLED` value) — adding an `isActive` boolean
+/// alongside it would create exactly the kind of redundant, two-overlapping-
+/// concepts shape the schema elsewhere avoids. Instead this mirrors
+/// `Allocation` precisely: "ending [a milestone] is a STATUS TRANSITION...
+/// NEVER an in-place deletion" (see `Allocation`'s doc-comment) — a
+/// retired/abandoned milestone moves to `status = 'CANCELLED'`, preserving
+/// its planned-date history for the same append-preferring reasons.
+///
+/// `sequence` gives this per-project milestone list the same kind of
+/// explicit, comparable ordering `GradeMaster.sequence` gives the grade
+/// catalogue — not relying on `createdAt` (which a backfill or correction
+/// could easily disturb). The `@@unique([projectId, sequence])` constraint
+/// plus the hand-authored `project_milestones_sequence_positive` CHECK
+/// (see this migration's header) make "well-ordered, gap-tolerant, no
+/// duplicates" a database-level guarantee, not a service-layer hope.
+model ProjectMilestone {
+  id          String    @id @default(uuid())
+  sequence    Int
+  title       String
+  description String?
+  plannedDate DateTime
+  actualDate  DateTime?
+  status      String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@unique([projectId, sequence])
+  @@index([projectId, status])
+  @@map("project_milestones")
+}
+
+/// Append-only lifecycle-transition history, 1:N with `Project`, added in
+/// Phase 2.1 — the auditable backbone the future `project.approve`-gated
+/// approval workflow (Phase 2.3) will write to and read from. This is the
+/// FIRST workflow/state-machine-shaped table in PWIP; there is no CRUD
+/// precedent to mirror here, so it deliberately borrows its shape from the
+/// one model in the platform that already solved "permanent record of who
+/// did what, when, immune to later identity changes": `AuditLog`.
+///
+/// === Actor capture: denormalized, NO FK to `User` (AuditLog pattern) ===
+/// Exactly like `AuditLog.actorUserId`/`actorUsername` (see that model's doc
+/// comment for the full rationale), `actorUserId` + `actorUsername` are
+/// captured TOGETHER and deliberately denormalized — a username is a frozen
+/// snapshot of "who approved/rejected this, at the time," immune to later
+/// renames or deactivations. A pure FK to `User.id` would let an unrelated
+/// identity change silently rewrite what a permanent governance record says
+/// happened. Unlike `AuditLog` — which is deliberately entity-agnostic and
+/// therefore carries NO entity relations at all — this table's entire reason
+/// for existing IS "this project's lifecycle history," so it DOES carry a
+/// direct FK to `Project` (mirroring how `Allocation` FKs to its parents),
+/// while still keeping the actor link denormalized.
+///
+/// `fromStatus`/`toStatus` are free-form `String` — see this file's header
+/// for why no `ProjectLifecycleStatus` enum was introduced. `reason` is
+/// nullable at the schema layer; `ProjectLifecycleService` (Phase 2.3) will
+/// own the rule that certain target states (e.g. `REJECTED`/`CANCELLED`/
+/// `ON_HOLD`) require a non-null reason — a cross-field, state-dependent
+/// rule no single-column constraint can express, the same division of labour
+/// `AllocationService` already owns for `Allocation`'s cross-row invariants.
+///
+/// NO `isActive`, NO `updatedAt` — this table is never mutated post-insert,
+/// mirroring `AuditLog` exactly: "an audit trail that can be edited after
+/// the fact is not an audit trail," and the same now extends to a project's
+/// permanent governance-transition record.
+model ProjectStatusTransition {
+  id             String   @id @default(uuid())
+  fromStatus     String
+  toStatus       String
+  actorUserId    String
+  actorUsername  String
+  reason         String?
+  transitionedAt DateTime @default(now())
+
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@index([projectId, transitionedAt])
+  @@index([actorUserId])
+  @@map("project_status_transitions")
+}

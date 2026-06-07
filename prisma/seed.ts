@@ -1047,6 +1047,250 @@ const ALLOCATION_CATALOGUE: {
   },
 ];
 
+/**
+ * Phase 2.1 — Project & Financial Core seed data
+ * =============================================================================
+ * Three catalogues extending each of `PROJECT_CATALOGUE`'s five existing
+ * projects with the new Phase 2.1 models — `ProjectFinancial`,
+ * `ProjectMilestone`, `ProjectStatusTransition` (see `project-financial-core.
+ * prisma` for the full schema-design rationale on each model's shape and
+ * soft-delete posture). Declared together here, immediately after
+ * `ALLOCATION_CATALOGUE`, mirroring this file's established "all catalogue
+ * declarations for a domain block grouped together, all seed functions for
+ * that block grouped together afterward" structure — these three are simply
+ * the tail extension of the Organization-Backbone-and-beyond data block.
+ * =============================================================================
+ */
+
+/**
+ * One `ProjectFinancial` per existing project — a believable budget/actual/
+ * contract spread that varies by project lifecycle stage, in the same
+ * "believable spread across orders of magnitude" spirit `PROJECT_CATALOGUE`'s
+ * own header describes for `projectValue`:
+ *
+ *   - `PRJ-1001`/`PRJ-1002` (ACTIVE): carry a populated `actualCost` that has
+ *     drifted from `budgetedCost` in both directions — real, in-flight
+ *     variance for the future variance/health UI to render meaningfully.
+ *   - `PRJ-1003` (PLANNED): has not yet incurred real spend — `actualCost`
+ *     is `null`, exactly mirroring how `Project.actualEndDate` is `null` for
+ *     not-yet-concluded projects elsewhere in the seed.
+ *   - `PRJ-1004` (DRAFT): the same "draft project example" `PROJECT_CATALOGUE`
+ *     calls out — carries a real, mandatory `budgetedCost` (mirroring
+ *     AMENDMENT 1's "real, non-null `projectValue` even while DRAFT" posture
+ *     for its parent) but, consistent with being pre-sanction, no
+ *     `actualCost`/`contractValue` yet.
+ *   - `PRJ-1005` (COMPLETED): fully realized — `actualCost` populated and
+ *     deliberately *under* `budgetedCost` (a closed-out project that came in
+ *     under budget), giving the future variance view a believable
+ *     "favourable variance" example alongside the unfavourable ones above.
+ *
+ * `varianceNotes` is populated only where there is a genuine, non-trivial
+ * variance worth narrating — `null` is the honest answer for the rest, the
+ * same "don't force a value where the truthful answer is absence" posture
+ * `AuditLog.actorUserId`'s nullability and `Project.actualEndDate` already
+ * model.
+ */
+const PROJECT_FINANCIAL_CATALOGUE: {
+  projectCode: string;
+  budgetedCost: string;
+  actualCost?: string;
+  contractValue?: string;
+  currency: string;
+  varianceNotes?: string;
+}[] = [
+  {
+    projectCode: 'PRJ-1001',
+    budgetedCost: '250000000.00',
+    actualCost: '262500000.00',
+    contractValue: '275000000.00',
+    currency: 'INR',
+    varianceNotes: 'Running ~5% over budget — material cost escalation on the northern corridor segment; under active review by programme oversight.',
+  },
+  {
+    projectCode: 'PRJ-1002',
+    budgetedCost: '75000000.00',
+    actualCost: '71200000.00',
+    contractValue: '78000000.00',
+    currency: 'INR',
+    varianceNotes: 'Tracking ~5% under budget at this stage of the residential block build-out.',
+  },
+  {
+    projectCode: 'PRJ-1003',
+    budgetedCost: '12000000.00',
+    contractValue: '12500000.00',
+    currency: 'INR',
+  },
+  {
+    projectCode: 'PRJ-1004',
+    budgetedCost: '980000000.00',
+    currency: 'INR',
+    varianceNotes: 'Pre-sanction — budget figure carried at the same order of magnitude as `projectValue`, per AMENDMENT 1’s "real, mandatory figure even while DRAFT" posture; no actuals or contract value exist yet.',
+  },
+  {
+    projectCode: 'PRJ-1005',
+    budgetedCost: '5000000.00',
+    actualCost: '4650000.00',
+    contractValue: '5200000.00',
+    currency: 'INR',
+    varianceNotes: 'Closed out ~7% under budget — a favourable-variance example for the future variance view.',
+  },
+];
+
+/**
+ * Two to three milestones per existing project — deliberately spanning every
+ * `status` value this domain's free-form vocabulary defines (`PLANNED`,
+ * `IN_PROGRESS`, `COMPLETED`, `DELAYED`, `CANCELLED`), and including at least
+ * one genuine planned-vs-actual variance in both directions (a `DELAYED`
+ * milestone whose `actualDate` has not yet landed, and a `COMPLETED` one
+ * whose `actualDate` lands *after* its `plannedDate`) — real, non-trivial
+ * raw material for the future `ProjectMilestoneTimeline` UI and the
+ * "Schedule Stress" calculations `calculated-metrics.prisma` names as a
+ * consumer of exactly this kind of data.
+ *
+ * `sequence` is per-project and 1-based (backed at the database layer by
+ * `project_milestones_sequence_positive` and `@@unique([projectId,
+ * sequence])` — see this migration's header).
+ */
+const PROJECT_MILESTONE_CATALOGUE: {
+  projectCode: string;
+  sequence: number;
+  title: string;
+  description?: string;
+  plannedDate: Date;
+  actualDate?: Date;
+  status: string;
+}[] = [
+  // PRJ-1001 — Highway Expansion Phase II (ACTIVE)
+  {
+    projectCode: 'PRJ-1001',
+    sequence: 1,
+    title: 'Northern corridor groundbreaking',
+    plannedDate: new Date('2025-02-15T00:00:00.000Z'),
+    actualDate: new Date('2025-02-18T00:00:00.000Z'),
+    status: 'COMPLETED',
+  },
+  {
+    projectCode: 'PRJ-1001',
+    sequence: 2,
+    title: 'Segment 1 structural completion',
+    description: 'Structural works complete on the first four-lane segment.',
+    plannedDate: new Date('2026-04-30T00:00:00.000Z'),
+    status: 'DELAYED',
+  },
+  {
+    projectCode: 'PRJ-1001',
+    sequence: 3,
+    title: 'Final commissioning',
+    plannedDate: new Date('2027-08-31T00:00:00.000Z'),
+    status: 'PLANNED',
+  },
+  // PRJ-1002 — Metro Housing Block C (ACTIVE)
+  {
+    projectCode: 'PRJ-1002',
+    sequence: 1,
+    title: 'Foundation works complete',
+    plannedDate: new Date('2025-08-31T00:00:00.000Z'),
+    actualDate: new Date('2025-08-29T00:00:00.000Z'),
+    status: 'COMPLETED',
+  },
+  {
+    projectCode: 'PRJ-1002',
+    sequence: 2,
+    title: 'Tower superstructure — towers 1-6',
+    plannedDate: new Date('2026-09-30T00:00:00.000Z'),
+    status: 'IN_PROGRESS',
+  },
+  {
+    projectCode: 'PRJ-1002',
+    sequence: 3,
+    title: 'Handover — phase 1 occupancy',
+    plannedDate: new Date('2027-01-31T00:00:00.000Z'),
+    status: 'PLANNED',
+  },
+  // PRJ-1003 — Smart City Sensor Rollout (PLANNED)
+  {
+    projectCode: 'PRJ-1003',
+    sequence: 1,
+    title: 'Sensor procurement finalized',
+    plannedDate: new Date('2026-09-15T00:00:00.000Z'),
+    status: 'PLANNED',
+  },
+  {
+    projectCode: 'PRJ-1003',
+    sequence: 2,
+    title: 'Southern-corridor pilot deployment',
+    plannedDate: new Date('2027-01-31T00:00:00.000Z'),
+    status: 'PLANNED',
+  },
+  // PRJ-1004 — Riverfront Redevelopment Programme (DRAFT)
+  {
+    projectCode: 'PRJ-1004',
+    sequence: 1,
+    title: 'Financial sanction review',
+    description: 'Awaiting final financial sanction before the programme can move out of DRAFT — see Project.description.',
+    plannedDate: new Date('2026-12-15T00:00:00.000Z'),
+    status: 'PLANNED',
+  },
+  {
+    projectCode: 'PRJ-1004',
+    sequence: 2,
+    title: 'Preliminary survey (shelved pending sanction)',
+    description: 'Originally scoped as an early task; shelved when sanction timelines slipped — retained as the CANCELLED example.',
+    plannedDate: new Date('2026-03-01T00:00:00.000Z'),
+    status: 'CANCELLED',
+  },
+  // PRJ-1005 — Legacy Bridge Retrofit (COMPLETED)
+  {
+    projectCode: 'PRJ-1005',
+    sequence: 1,
+    title: 'Seismic retrofit works complete',
+    plannedDate: new Date('2024-10-31T00:00:00.000Z'),
+    actualDate: new Date('2024-11-10T00:00:00.000Z'),
+    status: 'COMPLETED',
+  },
+  {
+    projectCode: 'PRJ-1005',
+    sequence: 2,
+    title: 'Final inspection & closeout',
+    plannedDate: new Date('2024-11-30T00:00:00.000Z'),
+    actualDate: new Date('2024-11-18T00:00:00.000Z'),
+    status: 'COMPLETED',
+  },
+];
+
+/**
+ * A short, believable lifecycle-transition history for `PRJ-1004` — the
+ * platform's one DRAFT project, and therefore the only project for which a
+ * "moving toward approval" history is narratively honest (every other seeded
+ * project is already ACTIVE/PLANNED/COMPLETED with no approval-in-progress
+ * story to tell). `fromStatus`/`toStatus` use the same free-form lifecycle
+ * vocabulary this domain's schema-file header documents (no enum — see its
+ * design-review note); `actorUserId`/`actorUsername` are populated from the
+ * seeded dev Admin at seed-time (mirroring `seedAuditLog`'s `actor` parameter
+ * — see `seedProjectStatusTransitions` below), exactly the AuditLog-style
+ * denormalized-actor shape `ProjectStatusTransition`'s doc-comment specifies.
+ *
+ * Ordered oldest-first by `hoursAgoOffset`, mirroring `SAMPLE_AUDIT_ENTRIES`'
+ * convention — `transitionedAt` is derived via the same `hoursAgo(...)`
+ * helper, so the seeded rows already read back in the chronological order
+ * a real `ProjectLifecycleService` (Phase 2.3) timeline view will expect.
+ */
+const PROJECT_STATUS_TRANSITION_CATALOGUE: {
+  projectCode: string;
+  fromStatus: string;
+  toStatus: string;
+  hoursAgoOffset: number;
+  reason?: string;
+}[] = [
+  {
+    projectCode: 'PRJ-1004',
+    fromStatus: 'DRAFT',
+    toStatus: 'PENDING_APPROVAL',
+    hoursAgoOffset: 36,
+    reason: 'Submitted for financial sanction review ahead of the FY planning cycle.',
+  },
+];
+
 /** Upserts every entry in `SBG_CATALOGUE`, keyed on `code`. */
 async function seedSBGs(): Promise<Map<string, { id: string }>> {
   const sbgsByCode = new Map<string, { id: string }>();
@@ -1273,6 +1517,136 @@ async function seedAllocations(
   }
 }
 
+/**
+ * Upserts every entry in `PROJECT_FINANCIAL_CATALOGUE`, keyed on the strict
+ * 1:1 `projectId` unique constraint — `ProjectFinancial` has a real natural
+ * key to `upsert` on (unlike `Allocation`/`AuditLog`), so this follows the
+ * same idempotent-upsert shape as `seedProjects`/`seedSBGs`/etc., not the
+ * count-guard shape `seedAllocations`/`seedAuditLog` use for keyless,
+ * append-preferring models. Decimal figures are passed as strings for the
+ * same `@db.Decimal(18, 2)` round-tripping reason `seedProjects`'s header
+ * documents for `projectValue`.
+ */
+async function seedProjectFinancials(projectsByCode: Map<string, { id: string }>): Promise<void> {
+  for (const financial of PROJECT_FINANCIAL_CATALOGUE) {
+    const project = projectsByCode.get(financial.projectCode);
+    if (!project) {
+      throw new Error(`Project '${financial.projectCode}' was not seeded — cannot create its ProjectFinancial.`);
+    }
+
+    await prisma.projectFinancial.upsert({
+      where: { projectId: project.id },
+      update: {
+        budgetedCost: financial.budgetedCost,
+        actualCost: financial.actualCost,
+        contractValue: financial.contractValue,
+        currency: financial.currency,
+        varianceNotes: financial.varianceNotes,
+      },
+      create: {
+        projectId: project.id,
+        budgetedCost: financial.budgetedCost,
+        actualCost: financial.actualCost,
+        contractValue: financial.contractValue,
+        currency: financial.currency,
+        varianceNotes: financial.varianceNotes,
+      },
+    });
+    console.log(
+      `  ✔ ProjectFinancial ready: ${financial.projectCode} (budget ${financial.currency} ${financial.budgetedCost}${financial.actualCost ? `, actual ${financial.currency} ${financial.actualCost}` : ', no actuals yet'})`,
+    );
+  }
+}
+
+/**
+ * Creates every entry in `PROJECT_MILESTONE_CATALOGUE` — count-guarded
+ * per project, mirroring `seedAllocations`'s strategy: `ProjectMilestone`
+ * has no single natural key spanning the whole catalogue to `upsert` on
+ * (`@@unique([projectId, sequence])` is composite and per-project), and —
+ * exactly like `Allocation` — it is an append-preferring history model
+ * whose own `status` vocabulary models retirement as a transition
+ * (`CANCELLED`), never a deletion (see this model's doc-comment). Guarding
+ * per project (rather than globally, as `seedAuditLog` does for the single
+ * cross-cutting `AuditLog` table) means a future catalogue addition for a
+ * project that has no milestones yet will still seed correctly on a re-run,
+ * without risking duplication for projects that already have theirs.
+ */
+async function seedProjectMilestones(projectsByCode: Map<string, { id: string }>): Promise<void> {
+  for (const projectCode of new Set(PROJECT_MILESTONE_CATALOGUE.map((m) => m.projectCode))) {
+    const project = projectsByCode.get(projectCode);
+    if (!project) {
+      throw new Error(`Project '${projectCode}' was not seeded — cannot create its ProjectMilestones.`);
+    }
+
+    const existingCount = await prisma.projectMilestone.count({ where: { projectId: project.id } });
+    if (existingCount > 0) {
+      console.log(`  ↳ Skipped: ${projectCode} already has ${existingCount} milestone${existingCount === 1 ? '' : 's'} (append-preferring — not re-seeding)`);
+      continue;
+    }
+
+    const milestonesForProject = PROJECT_MILESTONE_CATALOGUE.filter((m) => m.projectCode === projectCode);
+    for (const milestone of milestonesForProject) {
+      await prisma.projectMilestone.create({
+        data: {
+          projectId: project.id,
+          sequence: milestone.sequence,
+          title: milestone.title,
+          description: milestone.description,
+          plannedDate: milestone.plannedDate,
+          actualDate: milestone.actualDate,
+          status: milestone.status,
+        },
+      });
+      console.log(`  ✔ ProjectMilestone recorded: ${projectCode} #${milestone.sequence} — ${milestone.title} (${milestone.status})`);
+    }
+  }
+}
+
+/**
+ * Creates every entry in `PROJECT_STATUS_TRANSITION_CATALOGUE`, attributed to
+ * the dev Admin (`actor`) — count-guarded globally, exactly mirroring
+ * `seedAuditLog`'s strategy and rationale verbatim: `ProjectStatusTransition`,
+ * like `AuditLog`, is append-only with no natural unique key to `upsert` on
+ * ("a row that can be `upsert`-matched and silently overwritten is not
+ * append-only either"), so this checks `prisma.projectStatusTransition.
+ * count()` once up front and skips entirely if anything is already present.
+ * `transitionedAt` is derived via the same `hoursAgo(...)` helper
+ * `seedAuditLog` uses, for the same "seed in chronological order so the data
+ * already matches what an ascending-sorted timeline view will return" reason.
+ */
+async function seedProjectStatusTransitions(
+  projectsByCode: Map<string, { id: string }>,
+  actor: { id: string; username: string },
+): Promise<void> {
+  const existingCount = await prisma.projectStatusTransition.count();
+  if (existingCount > 0) {
+    console.log(`  ↳ Skipped: ${existingCount} status transition${existingCount === 1 ? '' : 's'} already present (append-only — not re-seeding)`);
+    return;
+  }
+
+  for (const transition of PROJECT_STATUS_TRANSITION_CATALOGUE) {
+    const project = projectsByCode.get(transition.projectCode);
+    if (!project) {
+      throw new Error(`Project '${transition.projectCode}' was not seeded — cannot create its ProjectStatusTransition.`);
+    }
+
+    await prisma.projectStatusTransition.create({
+      data: {
+        projectId: project.id,
+        fromStatus: transition.fromStatus,
+        toStatus: transition.toStatus,
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        reason: transition.reason,
+        transitionedAt: hoursAgo(transition.hoursAgoOffset),
+      },
+    });
+    console.log(
+      `  ✔ ProjectStatusTransition recorded: ${transition.projectCode} ${transition.fromStatus} → ${transition.toStatus} (by ${actor.username})`,
+    );
+  }
+}
+
 async function main(): Promise<void> {
   console.log('— PWIP seed: starting —');
 
@@ -1319,6 +1693,15 @@ async function main(): Promise<void> {
 
   console.log('Seeding Organization Backbone: Allocations (including the multi-project and historical examples)...');
   await seedAllocations(employeesByCode, projectsByCode);
+
+  console.log('Seeding Project & Financial Core: Project Financials...');
+  await seedProjectFinancials(projectsByCode);
+
+  console.log('Seeding Project & Financial Core: Project Milestones...');
+  await seedProjectMilestones(projectsByCode);
+
+  console.log('Seeding Project & Financial Core: Project Status Transitions (the DRAFT → PENDING_APPROVAL example)...');
+  await seedProjectStatusTransitions(projectsByCode, devAdmin);
 
   console.log('— PWIP seed: complete —');
   console.log('');
