@@ -19,5 +19,10 @@ export default defineConfig({
   },
   migrations: {
     path: './prisma/migrations',
+    // Phase 0.2 — Authentication Foundation: seeds the six baseline roles
+    // (Admin, CGM, Director, PMO Head, Planner, Viewer) and one development
+    // Admin user. Run via `pnpm prisma:seed` or automatically after
+    // `prisma migrate dev` / `prisma migrate reset`.
+    seed: 'ts-node --compiler-options {\"module\":\"commonjs\"} prisma/seed.ts',
   },
 });

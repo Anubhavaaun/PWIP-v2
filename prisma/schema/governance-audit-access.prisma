@@ -1,13 +1,65 @@
 // =============================================================================
 // PWIP — Domain: Governance, Audit & Access
 // =============================================================================
-// PLACEHOLDER FILE — structural foundation only.
-//
 // Scope (per frozen PWIP database architecture): users, roles, permissions,
 // RBAC scope assignments, the append-only audit trail tables written via the
 // shared Audit Interceptor, alert/governance records, and access-control
 // entities that underpin the three-layer authorization stack.
 //
-// Domain models will be added during the relevant implementation phase.
-// No tables are defined in this placeholder.
+// PHASE 0.2 — Authentication Foundation
+// ---------------------------------------------------------------------------
+// Introduces the three models that anchor authentication for every future
+// module: User, Role, and the UserRole join table. This is intentionally
+// the *minimum* shape needed for login + "who am I" — the full RBAC layer
+// (permission matrix, scope resolution, capability tables) is explicitly
+// OUT OF SCOPE for this phase and will extend these models later.
+//
+// Note on `passwordHash`: not present in the originally listed minimum
+// fields, but structurally required — a login endpoint cannot validate a
+// credential without something to validate it against, and storing a
+// plaintext password would be a security defect. Hashing is performed via
+// bcrypt in the Auth module's service layer; this column stores the digest
+// only, never the plaintext password.
 // =============================================================================
+
+model User {
+  id           String   @id @default(uuid())
+  username     String   @unique
+  email        String   @unique
+  passwordHash String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  roles UserRole[]
+
+  @@map("users")
+}
+
+model Role {
+  id          String  @id @default(uuid())
+  code        String  @unique
+  name        String
+  description String?
+
+  users UserRole[]
+
+  @@map("roles")
+}
+
+// Join table establishing the many-to-many relationship between User and
+// Role. Modeled explicitly (rather than via an implicit Prisma m-n relation)
+// so that future phases can extend it with scope/assignment metadata
+// (e.g. assignedAt, assignedBy, scope qualifiers) without a breaking change.
+model UserRole {
+  userId String
+  roleId String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  assignedAt DateTime @default(now())
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}

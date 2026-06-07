@@ -7,7 +7,8 @@
     "prisma:validate": "prisma validate --schema=./prisma/schema",
     "prisma:format": "prisma format --schema=./prisma/schema",
     "prisma:migrate:dev": "prisma migrate dev --schema=./prisma/schema",
-    "prisma:studio": "prisma studio --schema=./prisma/schema"
+    "prisma:studio": "prisma studio --schema=./prisma/schema",
+    "prisma:seed": "prisma db seed"
   },
   "private": true,
   "devDependencies": {
@@ -35,8 +36,10 @@
     "@swc/jest": "~0.2.38",
     "@testing-library/dom": "10.4.0",
     "@testing-library/react": "16.3.0",
+    "@types/bcrypt": "^6.0.0",
     "@types/jest": "~30.0.0",
     "@types/node": "20.19.9",
+    "@types/passport-jwt": "^4.0.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.0.0",
@@ -70,9 +73,16 @@
   "dependencies": {
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
+    "@nestjs/jwt": "^11.0.2",
+    "@nestjs/passport": "^11.0.5",
     "@nestjs/platform-express": "^11.0.0",
     "@prisma/client": "^7.8.0",
     "axios": "^1.6.0",
+    "bcrypt": "^6.0.0",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
+    "passport": "^0.7.0",
+    "passport-jwt": "^4.0.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "6.30.3",
