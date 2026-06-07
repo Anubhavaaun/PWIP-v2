@@ -30,28 +30,41 @@ import { AllocationController } from './allocation/allocation.controller';
 import { AllocationRepository } from './allocation/allocation.repository';
 import { AllocationService } from './allocation/allocation.service';
 
+import { ProjectFinancialController } from './project-financial/project-financial.controller';
+import { ProjectFinancialRepository } from './project-financial/project-financial.repository';
+import { ProjectFinancialService } from './project-financial/project-financial.service';
+
+import { ProjectMilestoneController } from './project-milestone/project-milestone.controller';
+import { ProjectMilestoneRepository } from './project-milestone/project-milestone.repository';
+import { ProjectMilestoneService } from './project-milestone/project-milestone.service';
+
 /**
  * OrganizationModule
  * =============================================================================
  * Wires together every Phase 1.2 "Organization Backbone Services" entity —
- * SBG, ZIC, EmployeePool, GradeMaster, Employee, Project, Allocation — each
- * as its own Repository → Service → Controller triad (see every entity's
- * own files for the conventions this module simply assembles).
+ * SBG, ZIC, EmployeePool, GradeMaster, Employee, Project, Allocation — PLUS
+ * the Phase 2.2 "Project & Financial Core: Backend Services & API" entities —
+ * ProjectFinancial, ProjectMilestone — each as its own Repository → Service →
+ * Controller triad (see every entity's own files for the conventions this
+ * module simply assembles).
  *
  * Cross-entity wiring: several services depend on a SIBLING entity's
  * repository to perform FK-existence pre-checks (the same "friendly error
  * before DB constraint" pattern established by `ZicService`'s `sbgId` check):
- *   - ZicService          → SbgRepository           (sbgId)
- *   - EmployeePoolService → ZicRepository           (zicId, nullable)
- *   - EmployeeService     → EmployeePoolRepository, GradeMasterRepository (poolId, gradeId)
- *   - ProjectService      → ZicRepository           (zicId)
- *   - AllocationService   → EmployeeRepository, ProjectRepository (employeeId, projectId)
+ *   - ZicService            → SbgRepository           (sbgId)
+ *   - EmployeePoolService   → ZicRepository           (zicId, nullable)
+ *   - EmployeeService       → EmployeePoolRepository, GradeMasterRepository (poolId, gradeId)
+ *   - ProjectService        → ZicRepository           (zicId)
+ *   - AllocationService     → EmployeeRepository, ProjectRepository (employeeId, projectId)
+ *   - ProjectFinancialService → ProjectRepository      (projectId, 1:1)
+ *   - ProjectMilestoneService → ProjectRepository      (projectId)
  * Declaring every repository as a provider of this single module — rather
- * than splitting into seven sub-modules with cross-imports/exports — is what
+ * than splitting into nine sub-modules with cross-imports/exports — is what
  * makes that wiring trivial: Nest's DI container resolves every dependency
  * from one shared provider set, with no export ceremony between siblings
  * that, organizationally, are one cohesive domain anyway (`SBG ──< ZIC ──<
- * Project` / `EmployeePool ──< Employee ──< Allocation`).
+ * Project` / `EmployeePool ──< Employee ──< Allocation` / `Project ──<
+ * {ProjectFinancial, ProjectMilestone}`).
  *
  * Imports:
  *   - `AuthModule`  — for `JwtAuthGuard`/`PermissionsGuard`/`@RequirePermissions`,
@@ -77,6 +90,8 @@ import { AllocationService } from './allocation/allocation.service';
     EmployeeController,
     ProjectController,
     AllocationController,
+    ProjectFinancialController,
+    ProjectMilestoneController,
   ],
   providers: [
     SbgRepository,
@@ -93,6 +108,10 @@ import { AllocationService } from './allocation/allocation.service';
     ProjectService,
     AllocationRepository,
     AllocationService,
+    ProjectFinancialRepository,
+    ProjectFinancialService,
+    ProjectMilestoneRepository,
+    ProjectMilestoneService,
   ],
 })
 export class OrganizationModule {}
