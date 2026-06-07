@@ -39,6 +39,14 @@ export interface AuthenticatedUser {
   email: string;
   isActive: boolean;
   roles: string[];
+  /**
+   * The user's effective permission codes (flat `resource.action` form —
+   * e.g. `"project.read"`), resolved server-side by
+   * `PermissionResolutionService` and carried on `/api/auth/me`. This is
+   * what `PermissionProvider` (see ./permission-context) derives its lookup
+   * set from — added in Phase 0.3 — Authorization & RBAC Foundation.
+   */
+  permissions: string[];
 }
 
 interface LoginResponse {

@@ -2,23 +2,35 @@
  * PWIP — Database Seed Script
  * =============================================================================
  * Phase 0.2 — Authentication Foundation
+ * Phase 0.3 — Authorization & RBAC Foundation
  *
- * Loads the minimum data required for the auth foundation to be usable:
+ * Loads the minimum data required for the auth + authorization foundation to
+ * be usable end to end:
  *   1. The six baseline roles (Admin, CGM, Director, PMO Head, Planner, Viewer)
  *   2. One development Admin user, assigned the Admin role
+ *   3. A representative permission catalogue across five domains
+ *      (project, employee, transfer, mpp, governance)
+ *   4. Representative role → permission grants, exercising the full
+ *      User → UserRole → Role → RolePermission → Permission chain
  *
  * Idempotent by design — every write uses `upsert` keyed on a unique field
- * (`Role.code` / `User.username`), so running this script multiple times
- * (e.g. after `prisma migrate reset`) converges to the same state rather
- * than erroring on duplicates or piling up redundant rows.
+ * (`Role.code` / `User.username` / `Permission.code` / the `RolePermission`
+ * composite key), so running this script multiple times (e.g. after
+ * `prisma migrate reset`) converges to the same state rather than erroring
+ * on duplicates or piling up redundant rows.
  *
  * Run via: `pnpm prisma:seed` (wired to `prisma.config.ts` → migrations.seed,
  * so `prisma migrate dev` / `prisma migrate reset` invoke it automatically).
  *
  * Password hashing intentionally mirrors `AuthService.hashPassword` (bcrypt,
- * 10 salt rounds) rather than importing it — the seed script runs outside the
- * Nest dependency-injection container, and duplicating two lines here avoids
- * coupling the database seed to the API's module graph.
+ * 10 salt rounds), and `buildPermissionCode` mirrors
+ * `PermissionService.buildPermissionCode` (same `resource.action` derivation),
+ * rather than importing either — the seed script runs outside the Nest
+ * dependency-injection container, and duplicating a couple of lines here
+ * avoids coupling the database seed to the API's module graph. Both
+ * conventions MUST stay identical to their API-side counterparts; that
+ * invariant is exactly what the hybrid model's "single derivation rule"
+ * (see the Phase 0.3 design review) is meant to make easy to keep.
  * =============================================================================
  */
 
@@ -28,6 +40,11 @@ import * as bcrypt from 'bcrypt';
 const prisma = new PrismaClient();
 
 const SALT_ROUNDS = 10;
+
+/** Mirrors `PermissionService.buildPermissionCode` — see the file header for why this is duplicated rather than imported. */
+function buildPermissionCode(resource: string, action: string): string {
+  return `${resource}.${action}`;
+}
 
 /**
  * The six baseline roles named explicitly in the Phase 0.2 spec.
@@ -67,6 +84,115 @@ const BASELINE_ROLES: { code: string; name: string; description: string }[] = [
   },
 ];
 
+/**
+ * Representative permission catalogue (Phase 0.3 spec — "Create
+ * representative permissions for: project, employee, transfer, mpp,
+ * governance"). Deliberately illustrative rather than exhaustive: enough per
+ * domain to (a) prove the hybrid resource/action/code model end to end and
+ * (b) give every baseline role something meaningful to be granted, without
+ * pre-empting the real permission taxonomy each business module will define
+ * when it is actually built (per the "do not implement business modules"
+ * boundary that has applied throughout Phases 0.2–0.3).
+ *
+ * Note the verb mix by design: `project`/`employee` use conventional CRUD
+ * verbs, while `transfer`/`mpp`/`governance` use workflow-shaped verbs
+ * (`approve`, `recalculate`, `override`, ...) — exactly the heterogeneity the
+ * Phase 0.3 design review identified as the reason `resource`/`action` must
+ * stay free-form strings rather than CRUD-constrained enums.
+ */
+const PERMISSION_CATALOGUE: { resource: string; action: string; name: string; description: string }[] = [
+  // --- project ---------------------------------------------------------
+  { resource: 'project', action: 'read', name: 'View Projects', description: 'View project records and details.' },
+  { resource: 'project', action: 'create', name: 'Create Projects', description: 'Create new project records.' },
+  { resource: 'project', action: 'update', name: 'Update Projects', description: 'Modify existing project records.' },
+  { resource: 'project', action: 'delete', name: 'Delete Projects', description: 'Remove project records.' },
+  { resource: 'project', action: 'approve', name: 'Approve Projects', description: 'Grant approval/sign-off on projects.' },
+
+  // --- employee --------------------------------------------------------
+  { resource: 'employee', action: 'read', name: 'View Employees', description: 'View employee records and details.' },
+  { resource: 'employee', action: 'create', name: 'Create Employees', description: 'Create new employee records.' },
+  { resource: 'employee', action: 'update', name: 'Update Employees', description: 'Modify existing employee records.' },
+  { resource: 'employee', action: 'delete', name: 'Delete Employees', description: 'Remove employee records.' },
+
+  // --- transfer (workflow-shaped) --------------------------------------
+  { resource: 'transfer', action: 'read', name: 'View Transfers', description: 'View transfer requests and their status.' },
+  { resource: 'transfer', action: 'initiate', name: 'Initiate Transfers', description: 'Start a new transfer request.' },
+  { resource: 'transfer', action: 'approve', name: 'Approve Transfers', description: 'Approve a pending transfer request.' },
+  { resource: 'transfer', action: 'reject', name: 'Reject Transfers', description: 'Reject a pending transfer request.' },
+
+  // --- mpp / Manpower Planning (workflow-shaped) ------------------------
+  { resource: 'mpp', action: 'read', name: 'View MPP', description: 'View manpower planning data and projections.' },
+  { resource: 'mpp', action: 'recalculate', name: 'Recalculate MPP', description: 'Trigger manpower planning recalculation.' },
+  { resource: 'mpp', action: 'publish', name: 'Publish MPP', description: 'Publish a manpower plan for organizational use.' },
+
+  // --- governance (workflow/oversight-shaped) ---------------------------
+  { resource: 'governance', action: 'read', name: 'View Governance Records', description: 'View governance and compliance records.' },
+  { resource: 'governance', action: 'override', name: 'Override Governance Decisions', description: 'Override a standard governance decision or workflow gate.' },
+  { resource: 'governance', action: 'audit_view', name: 'View Audit Trails', description: 'View audit trail records for governance review.' },
+];
+
+/**
+ * Representative role → permission grants (Phase 0.3 spec — "Assign
+ * permissions to roles"). Codes are derived via `buildPermissionCode`,
+ * matching `PERMISSION_CATALOGUE` entries above — the same single-derivation
+ * convention `PermissionService` uses, so a typo here would surface as a
+ * "permission not found" failure rather than a silent mismatch.
+ *
+ * These groupings are illustrative — they demonstrate a believable spread
+ * (full access, senior-oversight-with-override, approval authority,
+ * operational planning, read-only) across the six baseline roles, proving
+ * the chain end to end. The authoritative permission policy per role will be
+ * refined when each business module defines its real capability set.
+ */
+const ROLE_PERMISSION_ASSIGNMENTS: Record<string, string[]> = {
+  // Admin: every permission in the catalogue — full administrative access.
+  ADMIN: PERMISSION_CATALOGUE.map((p) => buildPermissionCode(p.resource, p.action)),
+
+  // CGM: senior cross-domain oversight, with override authority.
+  CGM: [
+    'project.read', 'project.approve',
+    'employee.read',
+    'transfer.read', 'transfer.approve',
+    'mpp.read',
+    'governance.read', 'governance.override', 'governance.audit_view',
+  ],
+
+  // Director: directorate-level oversight and approval — read + approve, no override.
+  DIRECTOR: [
+    'project.read', 'project.approve',
+    'employee.read',
+    'transfer.read', 'transfer.approve',
+    'mpp.read',
+    'governance.read',
+  ],
+
+  // PMO Head: operational management of projects/MPP, plus transfer initiation.
+  PMO_HEAD: [
+    'project.read', 'project.create', 'project.update',
+    'employee.read',
+    'transfer.read', 'transfer.initiate',
+    'mpp.read', 'mpp.publish',
+    'governance.read',
+  ],
+
+  // Planner: day-to-day workforce planning — update employees/projects, run MPP, initiate transfers.
+  PLANNER: [
+    'project.read', 'project.update',
+    'employee.read', 'employee.update',
+    'transfer.read', 'transfer.initiate',
+    'mpp.read', 'mpp.recalculate',
+  ],
+
+  // Viewer: read-only across every domain — no mutating or workflow actions.
+  VIEWER: [
+    'project.read',
+    'employee.read',
+    'transfer.read',
+    'mpp.read',
+    'governance.read',
+  ],
+};
+
 /** The single development Admin account created by this seed. */
 const DEV_ADMIN = {
   username: 'admin',
@@ -90,6 +216,66 @@ async function seedRoles(): Promise<Map<string, { id: string }>> {
   }
 
   return rolesByCode;
+}
+
+/** Upserts every entry in `PERMISSION_CATALOGUE`, keyed on the derived `code` — mirrors `PermissionService.define`. */
+async function seedPermissions(): Promise<Map<string, { id: string }>> {
+  const permissionsByCode = new Map<string, { id: string }>();
+
+  for (const permission of PERMISSION_CATALOGUE) {
+    const code = buildPermissionCode(permission.resource, permission.action);
+
+    const record = await prisma.permission.upsert({
+      where: { code },
+      update: { name: permission.name, description: permission.description },
+      create: {
+        resource: permission.resource,
+        action: permission.action,
+        code,
+        name: permission.name,
+        description: permission.description,
+      },
+    });
+    permissionsByCode.set(code, record);
+    console.log(`  ✔ Permission ready: ${code} (${permission.name})`);
+  }
+
+  return permissionsByCode;
+}
+
+/**
+ * Grants each role in `ROLE_PERMISSION_ASSIGNMENTS` its listed permissions
+ * via `RolePermission` upserts — exercising the full
+ * Role → RolePermission → Permission chain the same way `UserRole` exercises
+ * User → UserRole → Role.
+ */
+async function seedRolePermissionGrants(
+  rolesByCode: Map<string, { id: string }>,
+  permissionsByCode: Map<string, { id: string }>,
+): Promise<void> {
+  for (const [roleCode, permissionCodes] of Object.entries(ROLE_PERMISSION_ASSIGNMENTS)) {
+    const role = rolesByCode.get(roleCode);
+    if (!role) {
+      throw new Error(`Role '${roleCode}' was not seeded — cannot grant its permissions.`);
+    }
+
+    for (const permissionCode of permissionCodes) {
+      const permission = permissionsByCode.get(permissionCode);
+      if (!permission) {
+        throw new Error(
+          `Permission '${permissionCode}' (assigned to role '${roleCode}') is not in PERMISSION_CATALOGUE — check for a typo.`,
+        );
+      }
+
+      await prisma.rolePermission.upsert({
+        where: { roleId_permissionId: { roleId: role.id, permissionId: permission.id } },
+        update: {},
+        create: { roleId: role.id, permissionId: permission.id },
+      });
+    }
+
+    console.log(`  ✔ Role grants ready: ${roleCode} → ${permissionCodes.length} permission(s)`);
+  }
 }
 
 async function seedDevAdmin(adminRoleId: string): Promise<void> {
@@ -132,6 +318,12 @@ async function main(): Promise<void> {
 
   console.log('Seeding development Admin user...');
   await seedDevAdmin(adminRole.id);
+
+  console.log('Seeding representative permission catalogue...');
+  const permissionsByCode = await seedPermissions();
+
+  console.log('Granting representative role → permission assignments...');
+  await seedRolePermissionGrants(rolesByCode, permissionsByCode);
 
   console.log('— PWIP seed: complete —');
   console.log('');

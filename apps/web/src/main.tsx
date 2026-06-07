@@ -3,6 +3,7 @@ import { BrowserRouter } from 'react-router-dom';
 import * as ReactDOM from 'react-dom/client';
 import App from './app/app';
 import { AuthProvider } from './app/auth/auth-context';
+import { PermissionProvider } from './app/auth/permission-context';
 
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement,
@@ -17,9 +18,19 @@ root.render(
         session, and so `<ProtectedRoute>` (see ./app/auth/protected-route)
         has a context to read from. This is the Phase 0.2 "Auth Context"
         foundation; it intentionally renders no UI of its own.
+
+        PermissionProvider is nested *inside* AuthProvider — it derives the
+        current user's effective permission set from the same `/auth/me`
+        payload AuthContext already resolves (see auth-context.tsx), so it
+        needs `useAuth()` to be available. This is the Phase 0.3 "Permission
+        Context" foundation, consumed via `usePermission`/`usePermissions`
+        and the declarative `<Can>` permission-based-rendering primitive
+        (see ./app/auth/permission-context and ./app/auth/can).
       */}
       <AuthProvider>
-        <App />
+        <PermissionProvider>
+          <App />
+        </PermissionProvider>
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,

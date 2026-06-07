@@ -20,6 +20,27 @@
 // plaintext password would be a security defect. Hashing is performed via
 // bcrypt in the Auth module's service layer; this column stores the digest
 // only, never the plaintext password.
+//
+// PHASE 0.3 — Authorization & RBAC Foundation
+// ---------------------------------------------------------------------------
+// Adds Permission and RolePermission, completing the
+// User → UserRole → Role → RolePermission → Permission chain.
+//
+// Permission uses the *hybrid* shape approved in the Phase 0.3 design
+// review: structured `resource` + `action` columns are the source of truth
+// (queryable, toolable — e.g. a permission matrix UI in Administration),
+// and `code` is a derived, uniquely-indexed flat string (`resource.action`)
+// that authorization guards check against at runtime — combining the
+// structured model's manageability with the flat model's fast, simple
+// enforcement path. `resource`/`action` are intentionally free-form strings,
+// not enums: several future modules (Transfer Hub, Governance, Resource Gap
+// Engine, MPP Intelligence) are workflow-driven with bespoke verbs
+// (`approve`, `recalculate`, `override`) that a CRUD-shaped enum would
+// distort.
+//
+// RolePermission mirrors UserRole's explicit-join-table pattern (composite
+// PK + `grantedAt`) for the same reason: consistency, and so future phases
+// can extend it with `grantedBy` / scope qualifiers without a breaking change.
 // =============================================================================
 
 model User {
@@ -42,9 +63,48 @@ model Role {
   name        String
   description String?
 
-  users UserRole[]
+  users       UserRole[]
+  permissions RolePermission[]
 
   @@map("roles")
+}
+
+// Hybrid permission model (Phase 0.3 design review): `resource` + `action`
+// are the structured source of truth; `code` is the derived flat lookup key
+// (`${resource}.${action}`) that authorization guards check at runtime.
+// Both shapes are kept in sync by the Permission Service — never written
+// independently — so there is exactly one source of truth despite two
+// representations.
+model Permission {
+  id          String  @id @default(uuid())
+  resource    String
+  action      String
+  code        String  @unique
+  name        String
+  description String?
+
+  roles RolePermission[]
+
+  @@unique([resource, action])
+  @@index([resource])
+  @@map("permissions")
+}
+
+// Join table establishing the many-to-many relationship between Role and
+// Permission. Modeled explicitly — mirroring UserRole — so future phases can
+// extend it with grant provenance (e.g. grantedBy) or scope qualifiers
+// without a breaking change.
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  grantedAt DateTime @default(now())
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
 }
 
 // Join table establishing the many-to-many relationship between User and
