@@ -220,6 +220,15 @@ model Project {
   milestones        ProjectMilestone[]
   statusTransitions ProjectStatusTransition[]
 
+  /// === Phase 2.4 — Calculated Metrics addition ===
+  /// Back-relation onto `calculated-metrics.prisma`'s FIRST real model —
+  /// see that file's header for the full "why persisted, why latest-only,
+  /// why only Schedule Stress" design review. Strict 1:1, exactly like
+  /// `financial` (`ProjectScheduleMetric.projectId @unique`) — a project has
+  /// at most one CURRENT computed schedule-stress figure, overwritten in
+  /// place on each `POST .../schedule-metrics/recalculate`, never a history.
+  scheduleMetric ProjectScheduleMetric?
+
   @@index([zicId])
   @@index([status])
   @@map("projects")

@@ -125,5 +125,23 @@ import { ProjectMilestoneService } from './project-milestone/project-milestone.s
     ProjectMilestoneRepository,
     ProjectMilestoneService,
   ],
+  /**
+   * Phase 2.4 addition — `ProjectRepository`/`ProjectMilestoneRepository`
+   * exported (and ONLY these two — every other provider here remains
+   * module-internal) so the new sibling `CalculatedMetricsModule` can inject
+   * them directly, exactly the way it injects `AuditService` from
+   * `AuditModule` or `WorkflowService` from `WorkflowModule`. This is the
+   * cross-MODULE incarnation of the same "inject a sibling's repository for
+   * an FK/data pre-check" pattern this file's header already documents
+   * WITHIN `OrganizationModule` (`AllocationService → EmployeeRepository,
+   * ProjectRepository`, etc.) — `CalculatedMetricsService` needs
+   * `ProjectRepository.findById` for its existence check and
+   * `ProjectMilestoneRepository.findMany` for the data it aggregates, and
+   * re-providing fresh instances of either in the new module would create
+   * two separate DI-managed wrappers around the same `PrismaService` table
+   * for no benefit — exporting the existing ones is the one-class-of-truth
+   * choice.
+   */
+  exports: [ProjectRepository, ProjectMilestoneRepository],
 })
 export class OrganizationModule {}

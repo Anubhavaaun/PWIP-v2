@@ -1,14 +1,189 @@
 // =============================================================================
 // PWIP — Domain: Calculated Metrics
 // =============================================================================
-// PLACEHOLDER FILE — structural foundation only.
-//
 // Scope (per frozen PWIP database architecture): derived and computed
 // intelligence — Project Health Scores, Project Health Drivers (Resource Gap /
 // Schedule Stress / MPP / Data Quality contributions), Resource Gap
 // calculations, Data Quality Scores (Project / ZIC / SBG / Org levels), and
 // other system-computed indicators surfaced across modules.
 //
-// Domain models will be added during the relevant implementation phase.
-// No tables are defined in this placeholder.
+// PHASE 2.4 — Schedule Stress / Delay Factor Engine
+// ---------------------------------------------------------------------------
+// Populates this placeholder with its FIRST real model — `ProjectScheduleMetric`
+// — deliberately scoped to the ONE Project Health Driver fully computable from
+// data that already exists: Schedule Stress, derived from `ProjectMilestone`'s
+// planned-vs-actual schedule fields. That model's own Phase 2.1 doc-comment
+// named this exact consumer relationship in advance ("lays the groundwork for
+// the future 'Schedule Stress' / delay-factor computations `calculated-metrics.
+// prisma`'s placeholder header names as consumers of exactly this kind of
+// planned-vs-actual schedule data") — this phase is where that forward
+// reference is finally redeemed.
+//
+// --- Why ONLY Schedule Stress, and not the full "Project Health Score"? ---
+// The header above names FOUR drivers feeding a composite Health Score:
+// Resource Gap, Schedule Stress, MPP, and Data Quality. Of those four, only
+// Schedule Stress has its prerequisite data in place TODAY:
+//
+//   Driver         | Prerequisite                  | Status
+//   ---------------|-------------------------------|---------------------------
+//   Schedule Stress| ProjectMilestone planned/      | EXISTS (Phase 2.1/2.2)
+//                  | actual dates                   |
+//   Resource Gap   | "Resource Gap Engine"          | Named as its OWN future
+//                  | (staffing-requirement model)   | module — not yet designed
+//   MPP            | An MPP / Manpower Planning     | Does not exist — only a
+//                  | dataset                        | feature flag + permission
+//                  |                                | placeholders are seeded
+//   Data Quality   | A Data Quality Framework       | Does not exist —
+//                  | (`data-integration-quality.    | `data-integration-quality.
+//                  | prisma` placeholder)           | prisma` is still empty
+//
+// Computing a "Project Health Score" honestly requires all four contributions
+// to exist; faking the other three with stubs would manufacture a number that
+// LOOKS authoritative but means nothing — exactly the kind of "plausible but
+// wrong" shape this codebase's design reviews have repeatedly rejected (see,
+// e.g., `organizational-backbone.prisma` AMENDMENT 1 eliminating `valueBand`
+// rather than letting an enum-vs-future-FK tension survive into the schema).
+// So: ONE driver, fully real, fully computed from real data — Resource Gap,
+// MPP, and Data Quality contributions, and the composite Health Score itself,
+// are explicitly DEFERRED to the phases that build their prerequisite domains.
+//
+// --- Why a PERSISTED model, unlike `ProjectFinancialWithVariance`? ---
+// `project-financial-core.prisma`'s `ProjectFinancialWithVariance` doc-comment
+// is explicit that read-time-derived figures (variance/variancePercent) are
+// "DELIBERATELY NOT persisted columns" because THIS file's header "reserves
+// stored derived figures for the future `calculated-metrics` domain." This is
+// that reservation being honoured: `ProjectScheduleMetric` IS a persisted,
+// recalculable record — not a read-time projection — because:
+//   (a) computing it requires walking every milestone of a project (an O(N)
+//       aggregation, not a single-row arithmetic projection like variance),
+//       making "compute on every read" wasteful for a figure that only
+//       changes when milestones change;
+//   (b) the brief calls for an explicit, auditable, actor-attributed
+//       "recalculate" action — which only makes sense against something that
+//       can be PERSISTED, then deliberately overwritten;
+//   (c) "Health Scores"/"Data Quality Scores" are named in this file's own
+//       header as things the architecture expects to exist as durable,
+//       queryable figures (e.g., for dashboards, alerting, trend displays)
+//       — not figures recomputed from scratch on every page load.
+//
+// --- Persistence shape: latest-only (1:1), NOT snapshot history ---
+// `ProjectScheduleMetric` is a single row per `Project` (`projectId @unique`,
+// mirroring `ProjectFinancial`'s 1:1 shape exactly), overwritten in place on
+// each recalculation — there is no append-only history of past scores here.
+// This is a DELIBERATE divergence from `ProjectStatusTransition`'s "permanent,
+// append-only, never-mutated" posture: that table exists because WHO changed
+// WHAT, WHEN is itself the business record (a lifecycle decision). A schedule-
+// stress score is not a decision — it's a continuously-recomputable function
+// of milestone data that has no narrative value once superseded. The ONE
+// thing worth permanently remembering about a recalculation — that it
+// happened, when, by whom, and what it produced — is exactly what `AuditLog`
+// already exists to capture (`PROJECT_SCHEDULE_METRIC_RECALCULATED`, with the
+// computed figures carried as `metadata`); duplicating that as a second,
+// parallel "calculated_metric_history" table would be the exact kind of
+// "redundant, two-overlapping-concepts shape" `ProjectMilestone`'s own
+// doc-comment warns against (there, for `isActive` vs. `status`).
+//
+// --- `calculatedAt`/`calculatedByUserId`: provenance, not permanence ---
+// Unlike `ProjectStatusTransition` (which denormalizes `actorUsername`
+// alongside `actorUserId` so its PERMANENT record survives a later username
+// change), `ProjectScheduleMetric` carries ONLY `calculatedByUserId` — this
+// is a LATEST-ONLY record that answers "what is the figure, as of when, per
+// whose request RIGHT NOW", not a historical ledger entry that must remain
+// legible decades after an identity changes. The permanent, identity-
+// resilient record of every recalculation (including its actor's username
+// AT THE TIME) lives in `AuditLog`, exactly as this file's header above notes
+// — `calculatedByUserId` here is a convenience pointer to "who last asked for
+// this", not a second copy of the audit trail.
+//
+// --- `scheduleStressScore`/`classification`: free-form, service-owned ---
+// Continuing the EXACT SAME "no enums for evolving, workflow-shaped
+// vocabularies" posture `project-financial-core.prisma`'s header documents
+// for `Project.status`/`ProjectMilestone.status`/`ProjectFinancial.currency`:
+// `classification` is a plain `String?`, NOT a Prisma enum. `Calculated
+// MetricsService` owns the four-band vocabulary (ON_TRACK | LOW_RISK |
+// MEDIUM_RISK | HIGH_RISK) and the numeric thresholds that produce it —
+// thresholds this phase HARD-CODES as a documented, named constant
+// (`SCHEDULE_STRESS_CLASSIFICATION_THRESHOLDS`) because `configuration-
+// masters.prisma`'s placeholder explicitly reserves "Health Thresholds" as
+// FUTURE governed, auditable configuration (the "Configuration Center"). When
+// that domain exists, these thresholds move there — verbatim, by name, with
+// zero change to the classification LOGIC, only to where the numbers live.
+// Both `scheduleStressScore` and `classification` are nullable: a project
+// with zero non-cancelled milestones has nothing to compute a score FROM
+// (see `ProjectScheduleMetric`'s doc-comment below) — `null` here means
+// "genuinely uncomputable," not "zero stress," exactly the distinction
+// `ProjectFinancialWithVariance.variance` draws for `actualCost === null`.
 // =============================================================================
+
+/// 1:1 derived/computed extension of `Project`, added in Phase 2.4 — the
+/// FIRST persisted model in the `calculated-metrics` domain (see this file's
+/// header for the full "why persisted, why latest-only, why these fields"
+/// design review). Captures the project's current Schedule Stress figure —
+/// a measure of how far its milestone schedule has drifted from plan —
+/// computed entirely from `ProjectMilestone.plannedDate`/`actualDate`.
+///
+/// === Computation model (owned by `CalculatedMetricsService`, not the schema) ===
+/// For every milestone EXCEPT `CANCELLED` ones (an abandoned milestone was
+/// never going to be delivered against its plan — penalising the project's
+/// schedule score for it would be exactly the kind of category error
+/// `ProjectMilestoneService.assertActualDateConsistency`'s doc-comment
+/// already drew for the SAME status, in the SAME file, for the SAME reason:
+/// "an abandoned milestone has no actual completion to record"):
+///
+///   - HAS an `actualDate`        → contributes `max(0, actualDate −
+///     plannedDate)` days to `totalDelayedDays` (early/on-time milestones
+///     contribute zero — being early never OFFSETS being late elsewhere;
+///     "stress" only accumulates, it does not net out)
+///   - has NO `actualDate` AND `plannedDate` is in the past (relative to
+///     `calculatedAt`) → contributes `calculatedAt − plannedDate` days to
+///     `totalOverdueDays` (an open commitment already missed its date)
+///   - has NO `actualDate` AND `plannedDate` is still in the future → silent;
+///     contributes to `totalMilestones` but to neither day-total
+///
+/// `scheduleStressScore = (totalDelayedDays + totalOverdueDays) /
+/// totalMilestones`, rounded to 2 decimals — `null` when `totalMilestones`
+/// is zero (no eligible milestones to compute FROM; see this file's header
+/// on why `null` ≠ `0` here). `classification` buckets that score via
+/// `SCHEDULE_STRESS_CLASSIFICATION_THRESHOLDS` (ON_TRACK = 0 | LOW_RISK =
+/// (0, 7] | MEDIUM_RISK = (7, 30] | HIGH_RISK = > 30 — boundary values land
+/// in the LOWER band, mirroring `Allocation`'s inclusive-boundary precedent),
+/// and is likewise `null` whenever the score itself is `null`.
+///
+/// === Recalculation: explicit, actor-attributed, audited — never automatic ===
+/// PWIP has no scheduler/queue infrastructure (no cron, no background-job
+/// module exists anywhere in this codebase) — so, exactly like `Workflow
+/// Service.executeTransition` makes "all status changes flow through the
+/// engine" a STRUCTURAL guarantee rather than a convention, recalculation
+/// here is a single controlled action (`POST .../schedule-metrics/
+/// recalculate`, gated on `project.update`) that OVERWRITES this row in
+/// place (`upsert` keyed on `projectId`) and records a `PROJECT_SCHEDULE_
+/// METRIC_RECALCULATED` audit entry carrying the full computed figures as
+/// `metadata` — the permanent, identity-resilient record this file's header
+/// explains belongs in `AuditLog`, not in a second table here.
+///
+/// === Soft-delete posture: none — this record has no independent lifecycle ===
+/// Unlike `ProjectFinancial`/`Project` (`isActive`) or `ProjectMilestone`
+/// (`status`), `ProjectScheduleMetric` is pure derived data with no lifecycle
+/// of its own to retire or transition — it exists exactly as long as its
+/// owning `Project` does (`onDelete: Restrict`, matching every other 1:1/1:N
+/// relation in this file) and is simply overwritten, never soft-deleted.
+model ProjectScheduleMetric {
+  id String @id @default(uuid())
+
+  totalMilestones     Int
+  totalDelayedDays    Int
+  totalOverdueDays    Int
+  scheduleStressScore Decimal? @db.Decimal(10, 2)
+  classification      String?
+
+  calculatedAt       DateTime
+  calculatedByUserId String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  projectId String  @unique
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@map("project_schedule_metrics")
+}

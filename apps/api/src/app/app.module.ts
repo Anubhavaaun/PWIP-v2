@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../modules/audit/audit.module';
 import { AuthModule } from '../modules/auth/auth.module';
+import { CalculatedMetricsModule } from '../modules/calculated-metrics/calculated-metrics.module';
 import { FeatureFlagsModule } from '../modules/feature-flags/feature-flags.module';
 import { OrganizationModule } from '../modules/organization/organization.module';
 import { OrganizationQueryModule } from '../modules/organization-query/organization-query.module';
@@ -9,7 +10,15 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
 @Module({
-  imports: [PrismaModule, AuthModule, FeatureFlagsModule, AuditModule, OrganizationModule, OrganizationQueryModule],
+  imports: [
+    PrismaModule,
+    AuthModule,
+    FeatureFlagsModule,
+    AuditModule,
+    OrganizationModule,
+    OrganizationQueryModule,
+    CalculatedMetricsModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })
