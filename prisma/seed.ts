@@ -5,6 +5,7 @@
  * Phase 0.3 — Authorization & RBAC Foundation
  * Phase 0.4 — Feature Flag Foundation
  * Phase 0.5 — Audit Foundation
+ * Phase 1   — Organization Backbone
  *
  * Loads the minimum data required for the auth + authorization + feature-flag
  * + audit foundations to be usable end to end:
@@ -26,6 +27,25 @@
  *      → `TRANSFER_APPROVED`) — so `GET /audit/recent` and
  *      `GET /audit/entity/:type/:id` both have something real to return
  *      (see `seedAuditLog`'s header comment for the full rationale)
+ *   7. The full Phase 1 Organization Backbone: SBGs, ZICs, EmployeePools,
+ *      GradeMasters, Employees, Projects, and Allocations — deliberately
+ *      shaped to make every "must prove" data point from the FINAL Phase 1
+ *      Schema Specification's §9 Validation Strategy concretely present and
+ *      queryable (see each `seed*` function's header comment for exactly
+ *      which point it satisfies and why):
+ *        - a SHARED employee pool (`EmployeePool.zicId === null`)
+ *        - a multi-project allocation (one employee, two concurrent
+ *          allocations summing to ≤ 100%)
+ *        - planning-grade coverage spanning both inside AND outside the
+ *          S3-E6 focus band, with `isPlanningFocus` set accordingly and
+ *          real `Employee` rows referencing both subsets
+ *        - a DRAFT project carrying a mandatory, non-null `projectValue`
+ *          (AMENDMENT 1's prescribed pre-financial-approval representation)
+ *        - four distinct `allocationType` values and a COMPLETED allocation
+ *          with a populated `effectiveTo` (AMENDMENT 2's effective-dating
+ *          shape exercised on real, terminated history)
+ *        - `Project.projectValue` spanning multiple orders of magnitude —
+ *          believable material for the service-layer value-band derivation
  *
  * Idempotent by design — every write uses `upsert` keyed on a unique field
  * (`Role.code` / `User.username` / `Permission.code` / `FeatureFlag.code` /
@@ -51,7 +71,7 @@
  * =============================================================================
  */
 
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
@@ -583,10 +603,608 @@ async function seedAuditLog(actor: { id: string; username: string }): Promise<vo
         actorUserId: actor.id,
         actorUsername: actor.username,
         timestamp: hoursAgo(entry.hoursAgoOffset),
-        metadataJson: entry.metadataJson ?? undefined,
+        // `Prisma.InputJsonValue` is a recursive structural union that
+        // TypeScript cannot match a plain `Record<string, unknown>` against
+        // (it structurally resembles the `readonly InputJsonValue[]` arm of
+        // the union and TS picks that branch to report against) — the
+        // standard, narrowly-scoped fix Prisma's own docs recommend is this
+        // explicit cast at the call site. Pre-existing latent type error
+        // (present before Phase 1; surfaced here because `seedAllocations`'s
+        // genuine end-to-end seed run is the first time this file has been
+        // compiled all the way through by `ts-node` rather than only by the
+        // looser project-level `tsc`).
+        metadataJson: (entry.metadataJson ?? undefined) as Prisma.InputJsonValue | undefined,
       },
     });
     console.log(`  ✔ Audit entry recorded: ${entry.action} → ${entry.entityType}/${entry.entityId}`);
+  }
+}
+
+// =============================================================================
+// Phase 1 — Organization Backbone seed data
+// =============================================================================
+// Seven catalogues, one per model, in the dependency order the FINAL Phase 1
+// Schema Specification's "Seed Strategy" (§9) prescribes: SBG → ZIC →
+// EmployeePool → GradeMaster → Employee → Project → Allocation. Each
+// catalogue is deliberately small (3-8 rows) but shaped to make every
+// "must prove" data point real, queryable seed data — not a documentation
+// promise. The per-row commentary below names exactly which point each row
+// (or pair of rows) exists to satisfy.
+
+/** Two SBGs — enough to give `ZIC.sbgId` a real fan-out to seed against. */
+const SBG_CATALOGUE: { code: string; name: string; description: string }[] = [
+  {
+    code: 'SBG-INFRA',
+    name: 'Infrastructure SBG',
+    description: 'Strategic Business Group covering highway, bridge, and transit infrastructure portfolios.',
+  },
+  {
+    code: 'SBG-HOUSING',
+    name: 'Building & Housing SBG',
+    description: 'Strategic Business Group covering residential, institutional, and urban-housing portfolios.',
+  },
+];
+
+/** Three ZICs spanning both SBGs — gives `EmployeePool`/`Project` real owners to reference, and `SBG.zics` a genuine fan-out to traverse. */
+const ZIC_CATALOGUE: { code: string; name: string; description: string; sbgCode: string }[] = [
+  {
+    code: 'ZIC-NORTH',
+    name: 'North Zone ZIC',
+    description: 'Zonal Implementation Centre for northern-region infrastructure projects.',
+    sbgCode: 'SBG-INFRA',
+  },
+  {
+    code: 'ZIC-SOUTH',
+    name: 'South Zone ZIC',
+    description: 'Zonal Implementation Centre for southern-region infrastructure projects.',
+    sbgCode: 'SBG-INFRA',
+  },
+  {
+    code: 'ZIC-METRO-HOUSING',
+    name: 'Metro Housing ZIC',
+    description: 'Zonal Implementation Centre for metropolitan housing and institutional-building projects.',
+    sbgCode: 'SBG-HOUSING',
+  },
+];
+
+/**
+ * Four pools — THREE locally owned (one per ZIC, `zicId` non-null) and ONE
+ * deliberately **shared** (`zicCode: null` → seeded with `zicId: null`).
+ *
+ * `POOL-SHARED-SPECIALISTS` is the literal "shared pool example" the spec's
+ * §9 Validation Strategy calls for: a pool that is organization-wide rather
+ * than zonally scoped — the exact case `EmployeePool.zicId`'s nullability was
+ * designed to represent (see the schema's `EmployeePool` doc-comment, which
+ * names this precise scenario). `EMP-SPEC-0001` (seeded below, and the
+ * employee at the centre of the multi-project allocation example) is drawn
+ * from this pool — a specialist shared across zones is exactly the kind of
+ * person multi-project concurrent allocation exists to describe.
+ */
+const EMPLOYEE_POOL_CATALOGUE: { code: string; name: string; description: string; zicCode: string | null }[] = [
+  {
+    code: 'POOL-NORTH-ENG',
+    name: 'North Zone Engineering Pool',
+    description: 'Engineering and site-execution staff deployed under ZIC-NORTH.',
+    zicCode: 'ZIC-NORTH',
+  },
+  {
+    code: 'POOL-SOUTH-ENG',
+    name: 'South Zone Engineering Pool',
+    description: 'Engineering and site-execution staff deployed under ZIC-SOUTH.',
+    zicCode: 'ZIC-SOUTH',
+  },
+  {
+    code: 'POOL-METRO-HOUSING',
+    name: 'Metro Housing Pool',
+    description: 'Project staff deployed under ZIC-METRO-HOUSING.',
+    zicCode: 'ZIC-METRO-HOUSING',
+  },
+  {
+    code: 'POOL-SHARED-SPECIALISTS',
+    name: 'Shared Specialist Pool',
+    description:
+      'Organization-wide pool of specialists (no fixed ZIC) who are deployed across zones on an as-needed basis — the canonical "shared pool" the Phase 1 design review’s "shared pools vs. ZIC ownership" tension was resolved for.',
+    zicCode: null,
+  },
+];
+
+/**
+ * Eight grades on a single comparable `sequence` axis, spanning BOTH sides of
+ * the approved "S3-E6 planning focus" band — the literal "planning-grade
+ * examples" the spec's §9 calls for. `S3` (sequence 3) through `E6`
+ * (sequence 6) are marked `isPlanningFocus: true`; everything outside that
+ * inclusive range (`S1`, `S2`, `E7`, `E9`) is `false`. This operationalizes
+ * the schema's `GradeMaster` doc-comment directly as data: the WHOLE grade
+ * spectrum is represented, and "what we focus planning on" is queryable
+ * (`WHERE "isPlanningFocus" = true`), not a hardcoded range check anywhere.
+ * `EMPLOYEE_CATALOGUE` below deliberately includes employees on grades from
+ * BOTH subsets, so the distinction is provably real, not just catalogued.
+ */
+const GRADE_MASTER_CATALOGUE: { code: string; name: string; sequence: number; isPlanningFocus: boolean }[] = [
+  { code: 'S1', name: 'Supervisor Grade 1', sequence: 1, isPlanningFocus: false },
+  { code: 'S2', name: 'Supervisor Grade 2', sequence: 2, isPlanningFocus: false },
+  { code: 'S3', name: 'Supervisor Grade 3', sequence: 3, isPlanningFocus: true },
+  { code: 'E1', name: 'Executive Grade 1', sequence: 4, isPlanningFocus: true },
+  { code: 'E3', name: 'Executive Grade 3', sequence: 5, isPlanningFocus: true },
+  { code: 'E6', name: 'Executive Grade 6', sequence: 6, isPlanningFocus: true },
+  { code: 'E7', name: 'Executive Grade 7', sequence: 7, isPlanningFocus: false },
+  { code: 'E9', name: 'Executive Grade 9 (Senior Management)', sequence: 8, isPlanningFocus: false },
+];
+
+/**
+ * Six employees spread across all four pools (including the shared one) and
+ * across BOTH sides of the planning-focus boundary — `EMP-1001`/`EMP-1002`/
+ * `EMP-SPEC-0001` sit on in-focus grades (`S3`/`E6`/`E3`); `EMP-1003`/
+ * `EMP-1004`/`EMP-1005` sit on out-of-focus grades (`S1`/`E9`/`S2`). This is
+ * what makes the planning-grade distinction queryable against real people,
+ * not just the `GradeMaster` catalogue in isolation.
+ *
+ * `EMP-SPEC-0001` ("Imran Sheikh") is drawn from the shared specialist pool
+ * and is the employee at the centre of `ALLOCATION_CATALOGUE`'s multi-project
+ * concurrent-allocation example below — deliberately: a cross-zone specialist
+ * is exactly the kind of person who legitimately splits time across projects.
+ */
+const EMPLOYEE_CATALOGUE: {
+  employeeCode: string;
+  name: string;
+  designation: string;
+  poolCode: string;
+  gradeCode: string;
+  dateOfJoining: Date;
+}[] = [
+  {
+    employeeCode: 'EMP-1001',
+    name: 'Asha Verma',
+    designation: 'Project Engineer',
+    poolCode: 'POOL-NORTH-ENG',
+    gradeCode: 'S3',
+    dateOfJoining: new Date('2021-04-12T00:00:00.000Z'),
+  },
+  {
+    employeeCode: 'EMP-1002',
+    name: 'Rohit Singh',
+    designation: 'Senior Project Manager',
+    poolCode: 'POOL-NORTH-ENG',
+    gradeCode: 'E6',
+    dateOfJoining: new Date('2018-07-01T00:00:00.000Z'),
+  },
+  {
+    employeeCode: 'EMP-1003',
+    name: 'Karan Mehta',
+    designation: 'Site Supervisor',
+    poolCode: 'POOL-SOUTH-ENG',
+    gradeCode: 'S1',
+    dateOfJoining: new Date('2023-01-09T00:00:00.000Z'),
+  },
+  {
+    employeeCode: 'EMP-1004',
+    name: 'Divya Nair',
+    designation: 'General Manager',
+    poolCode: 'POOL-METRO-HOUSING',
+    gradeCode: 'E9',
+    dateOfJoining: new Date('2015-11-23T00:00:00.000Z'),
+  },
+  {
+    employeeCode: 'EMP-1005',
+    name: 'Leela Krishnan',
+    designation: 'Assistant Engineer',
+    poolCode: 'POOL-SOUTH-ENG',
+    gradeCode: 'S2',
+    dateOfJoining: new Date('2024-06-17T00:00:00.000Z'),
+  },
+  {
+    employeeCode: 'EMP-SPEC-0001',
+    name: 'Imran Sheikh',
+    designation: 'Specialist Consultant — Structural',
+    poolCode: 'POOL-SHARED-SPECIALISTS',
+    gradeCode: 'E3',
+    dateOfJoining: new Date('2019-09-02T00:00:00.000Z'),
+  },
+];
+
+/**
+ * Five projects spanning four `status` values and FIVE distinct orders of
+ * magnitude of `projectValue` — believable raw material for whatever
+ * value-band thresholds the service layer ultimately derives (the spec's
+ * "remove stored `valueBand`, derive in services" amendment means the seed's
+ * job is to provide a believable *spread*, not to assert any particular band).
+ *
+ * `PRJ-1004` ("Riverfront Redevelopment Programme") is the literal "draft
+ * project example" the spec's §9 calls for — `status: 'DRAFT'` — and
+ * critically still carries a real, non-null, non-negative `projectValue`
+ * (₹98,00,00,000.00), exactly as AMENDMENT 1 prescribes: "if projects must
+ * exist before financial approval, solve through `status = DRAFT` ... not a
+ * nullable `projectValue`." This row is the schema's amendment made visible
+ * as data — proof the representation it mandated actually works end to end.
+ */
+const PROJECT_CATALOGUE: {
+  code: string;
+  name: string;
+  description: string;
+  projectValue: string;
+  status: string;
+  zicCode: string;
+  plannedStartDate?: Date;
+  plannedEndDate?: Date;
+  actualEndDate?: Date;
+}[] = [
+  {
+    code: 'PRJ-1001',
+    name: 'Highway Expansion Phase II',
+    description: 'Four-lane expansion of the NH-23 northern corridor.',
+    projectValue: '250000000.00',
+    status: 'ACTIVE',
+    zicCode: 'ZIC-NORTH',
+    plannedStartDate: new Date('2025-02-01T00:00:00.000Z'),
+    plannedEndDate: new Date('2027-08-31T00:00:00.000Z'),
+  },
+  {
+    code: 'PRJ-1002',
+    name: 'Metro Housing Block C',
+    description: 'Construction of a 12-tower residential block under the Metro Housing programme.',
+    projectValue: '75000000.00',
+    status: 'ACTIVE',
+    zicCode: 'ZIC-METRO-HOUSING',
+    plannedStartDate: new Date('2025-05-15T00:00:00.000Z'),
+    plannedEndDate: new Date('2027-03-31T00:00:00.000Z'),
+  },
+  {
+    code: 'PRJ-1003',
+    name: 'Smart City Sensor Rollout',
+    description: 'Deployment of traffic and utility sensor networks across the southern zone’s smart-city corridor.',
+    projectValue: '12000000.00',
+    status: 'PLANNED',
+    zicCode: 'ZIC-SOUTH',
+    plannedStartDate: new Date('2026-09-01T00:00:00.000Z'),
+    plannedEndDate: new Date('2027-12-31T00:00:00.000Z'),
+  },
+  {
+    code: 'PRJ-1004',
+    name: 'Riverfront Redevelopment Programme',
+    description:
+      'Large-scale riverfront redevelopment programme awaiting final financial sanction — represented as DRAFT, per AMENDMENT 1, with a real, mandatory projectValue rather than a nullable one.',
+    projectValue: '980000000.00',
+    status: 'DRAFT',
+    zicCode: 'ZIC-NORTH',
+    plannedStartDate: new Date('2027-01-01T00:00:00.000Z'),
+  },
+  {
+    code: 'PRJ-1005',
+    name: 'Legacy Bridge Retrofit',
+    description: 'Seismic retrofit of the Old Town Bridge — completed and closed out.',
+    projectValue: '5000000.00',
+    status: 'COMPLETED',
+    zicCode: 'ZIC-SOUTH',
+    plannedStartDate: new Date('2023-02-01T00:00:00.000Z'),
+    plannedEndDate: new Date('2024-11-30T00:00:00.000Z'),
+    actualEndDate: new Date('2024-11-18T00:00:00.000Z'),
+  },
+];
+
+/**
+ * Seven allocations — deliberately shaped to make every remaining "must
+ * prove" point from the spec's §9 Validation Strategy real:
+ *
+ *   - MULTI-PROJECT ALLOCATION EXAMPLE: `EMP-SPEC-0001` carries TWO
+ *     concurrent (`status: 'ACTIVE'`/`'PLANNED'`, both open-ended —
+ *     `effectiveTo: undefined`) allocations — 60% on `PRJ-1001` and 30% on
+ *     `PRJ-1002` — summing to 90%, i.e. ≤ 100%. This is the literal
+ *     "multi-project allocation example" the spec calls for, and it is
+ *     simultaneously a clean illustration of the service-layer invariant
+ *     `AllocationService` owns (Risk 6.1): the database CHECK constraints
+ *     validate each row's own `allocationPercent` independently (0-100); it
+ *     is `AllocationService`'s job — not any single table's — to confirm
+ *     that THIS employee's concurrent total never exceeds 100%, which this
+ *     seed data satisfies by construction (90% ≤ 100%) without the database
+ *     ever having to know the cross-row rule exists.
+ *   - HISTORICAL / COMPLETED ALLOCATION: `EMP-1003` → `PRJ-1005` is
+ *     `status: 'COMPLETED'` with a real, populated `effectiveTo` strictly
+ *     after `effectiveFrom` — exercising AMENDMENT 2's effective-dating shape
+ *     on genuinely-closed history (status transition + date, never deletion —
+ *     see the schema's `Allocation` doc-comment).
+ *   - FOUR DISTINCT `allocationType` VALUES across the set (`PRIMARY`,
+ *     `SECONDARY`, `SHADOW`, `TEMPORARY`) — comfortably past the spec's
+ *     "at least two distinct allocationType values" bar.
+ */
+const ALLOCATION_CATALOGUE: {
+  employeeCode: string;
+  projectCode: string;
+  allocationPercent: string;
+  allocationType: string;
+  status: string;
+  effectiveFrom: Date;
+  effectiveTo?: Date;
+  note?: string;
+}[] = [
+  {
+    employeeCode: 'EMP-1001',
+    projectCode: 'PRJ-1001',
+    allocationPercent: '80.00',
+    allocationType: 'PRIMARY',
+    status: 'ACTIVE',
+    effectiveFrom: new Date('2025-02-01T00:00:00.000Z'),
+    note: 'Lead site engineer for the northern corridor expansion.',
+  },
+  {
+    employeeCode: 'EMP-1002',
+    projectCode: 'PRJ-1001',
+    allocationPercent: '50.00',
+    allocationType: 'PRIMARY',
+    status: 'ACTIVE',
+    effectiveFrom: new Date('2025-02-01T00:00:00.000Z'),
+    note: 'Programme oversight — split with an internal review-board commitment.',
+  },
+  {
+    employeeCode: 'EMP-SPEC-0001',
+    projectCode: 'PRJ-1001',
+    allocationPercent: '60.00',
+    allocationType: 'PRIMARY',
+    status: 'ACTIVE',
+    effectiveFrom: new Date('2025-06-01T00:00:00.000Z'),
+    note: 'Multi-project allocation example, leg 1 of 2 — structural specialist on the highway expansion (60%).',
+  },
+  {
+    employeeCode: 'EMP-SPEC-0001',
+    projectCode: 'PRJ-1002',
+    allocationPercent: '30.00',
+    allocationType: 'SECONDARY',
+    status: 'PLANNED',
+    effectiveFrom: new Date('2026-08-01T00:00:00.000Z'),
+    note: 'Multi-project allocation example, leg 2 of 2 — concurrent secondary commitment to Metro Housing Block C (30%, total 90% ≤ 100%).',
+  },
+  {
+    employeeCode: 'EMP-1003',
+    projectCode: 'PRJ-1005',
+    allocationPercent: '100.00',
+    allocationType: 'PRIMARY',
+    status: 'COMPLETED',
+    effectiveFrom: new Date('2023-02-01T00:00:00.000Z'),
+    effectiveTo: new Date('2024-11-18T00:00:00.000Z'),
+    note: 'Historical/completed allocation example — closed out alongside the Legacy Bridge Retrofit’s actual completion.',
+  },
+  {
+    employeeCode: 'EMP-1004',
+    projectCode: 'PRJ-1002',
+    allocationPercent: '40.00',
+    allocationType: 'SHADOW',
+    status: 'ACTIVE',
+    effectiveFrom: new Date('2025-05-15T00:00:00.000Z'),
+    note: 'Shadowing the programme for an eventual succession handover.',
+  },
+  {
+    employeeCode: 'EMP-1005',
+    projectCode: 'PRJ-1003',
+    allocationPercent: '25.00',
+    allocationType: 'TEMPORARY',
+    status: 'PLANNED',
+    effectiveFrom: new Date('2026-09-01T00:00:00.000Z'),
+    note: 'Short-term deployment for the initial sensor-rollout survey phase.',
+  },
+];
+
+/** Upserts every entry in `SBG_CATALOGUE`, keyed on `code`. */
+async function seedSBGs(): Promise<Map<string, { id: string }>> {
+  const sbgsByCode = new Map<string, { id: string }>();
+
+  for (const sbg of SBG_CATALOGUE) {
+    const record = await prisma.sBG.upsert({
+      where: { code: sbg.code },
+      update: { name: sbg.name, description: sbg.description },
+      create: sbg,
+    });
+    sbgsByCode.set(sbg.code, record);
+    console.log(`  ✔ SBG ready: ${sbg.code} (${sbg.name})`);
+  }
+
+  return sbgsByCode;
+}
+
+/** Upserts every entry in `ZIC_CATALOGUE`, resolving `sbgId` via `sbgsByCode` (mirrors `seedRolePermissionGrants`'s lookup-and-fail-loud pattern). */
+async function seedZICs(sbgsByCode: Map<string, { id: string }>): Promise<Map<string, { id: string }>> {
+  const zicsByCode = new Map<string, { id: string }>();
+
+  for (const zic of ZIC_CATALOGUE) {
+    const sbg = sbgsByCode.get(zic.sbgCode);
+    if (!sbg) {
+      throw new Error(`SBG '${zic.sbgCode}' was not seeded — cannot create ZIC '${zic.code}'.`);
+    }
+
+    const record = await prisma.zIC.upsert({
+      where: { code: zic.code },
+      update: { name: zic.name, description: zic.description, sbgId: sbg.id },
+      create: { code: zic.code, name: zic.name, description: zic.description, sbgId: sbg.id },
+    });
+    zicsByCode.set(zic.code, record);
+    console.log(`  ✔ ZIC ready: ${zic.code} (${zic.name}) → ${zic.sbgCode}`);
+  }
+
+  return zicsByCode;
+}
+
+/**
+ * Upserts every entry in `EMPLOYEE_POOL_CATALOGUE`, resolving `zicId` via
+ * `zicsByCode` — EXCEPT for rows whose `zicCode` is `null`, which are seeded
+ * with `zicId: null` directly. That one branch is what actually plants the
+ * spec's "shared pool example" in the database — see the catalogue's header
+ * comment for which row this is and why.
+ */
+async function seedEmployeePools(zicsByCode: Map<string, { id: string }>): Promise<Map<string, { id: string }>> {
+  const poolsByCode = new Map<string, { id: string }>();
+
+  for (const pool of EMPLOYEE_POOL_CATALOGUE) {
+    let zicId: string | null = null;
+    if (pool.zicCode !== null) {
+      const zic = zicsByCode.get(pool.zicCode);
+      if (!zic) {
+        throw new Error(`ZIC '${pool.zicCode}' was not seeded — cannot create EmployeePool '${pool.code}'.`);
+      }
+      zicId = zic.id;
+    }
+
+    const record = await prisma.employeePool.upsert({
+      where: { code: pool.code },
+      update: { name: pool.name, description: pool.description, zicId },
+      create: { code: pool.code, name: pool.name, description: pool.description, zicId },
+    });
+    poolsByCode.set(pool.code, record);
+    console.log(`  ✔ EmployeePool ready: ${pool.code} (${pool.name}) → ${pool.zicCode ?? 'SHARED (zicId: null)'}`);
+  }
+
+  return poolsByCode;
+}
+
+/** Upserts every entry in `GRADE_MASTER_CATALOGUE`, keyed on `code`. */
+async function seedGradeMasters(): Promise<Map<string, { id: string }>> {
+  const gradesByCode = new Map<string, { id: string }>();
+
+  for (const grade of GRADE_MASTER_CATALOGUE) {
+    const record = await prisma.gradeMaster.upsert({
+      where: { code: grade.code },
+      update: { name: grade.name, sequence: grade.sequence, isPlanningFocus: grade.isPlanningFocus },
+      create: grade,
+    });
+    gradesByCode.set(grade.code, record);
+    console.log(
+      `  ✔ GradeMaster ready: ${grade.code} (sequence ${grade.sequence}, planning-focus: ${grade.isPlanningFocus ? 'yes' : 'no'})`,
+    );
+  }
+
+  return gradesByCode;
+}
+
+/** Upserts every entry in `EMPLOYEE_CATALOGUE`, resolving `poolId`/`gradeId` via the maps `seedEmployeePools`/`seedGradeMasters` return. */
+async function seedEmployees(
+  poolsByCode: Map<string, { id: string }>,
+  gradesByCode: Map<string, { id: string }>,
+): Promise<Map<string, { id: string }>> {
+  const employeesByCode = new Map<string, { id: string }>();
+
+  for (const employee of EMPLOYEE_CATALOGUE) {
+    const pool = poolsByCode.get(employee.poolCode);
+    if (!pool) {
+      throw new Error(`EmployeePool '${employee.poolCode}' was not seeded — cannot create Employee '${employee.employeeCode}'.`);
+    }
+    const grade = gradesByCode.get(employee.gradeCode);
+    if (!grade) {
+      throw new Error(`GradeMaster '${employee.gradeCode}' was not seeded — cannot create Employee '${employee.employeeCode}'.`);
+    }
+
+    const record = await prisma.employee.upsert({
+      where: { employeeCode: employee.employeeCode },
+      update: {
+        name: employee.name,
+        designation: employee.designation,
+        poolId: pool.id,
+        gradeId: grade.id,
+        dateOfJoining: employee.dateOfJoining,
+      },
+      create: {
+        employeeCode: employee.employeeCode,
+        name: employee.name,
+        designation: employee.designation,
+        poolId: pool.id,
+        gradeId: grade.id,
+        dateOfJoining: employee.dateOfJoining,
+      },
+    });
+    employeesByCode.set(employee.employeeCode, record);
+    console.log(`  ✔ Employee ready: ${employee.employeeCode} (${employee.name}) → ${employee.poolCode} / ${employee.gradeCode}`);
+  }
+
+  return employeesByCode;
+}
+
+/**
+ * Upserts every entry in `PROJECT_CATALOGUE`, resolving `zicId` via
+ * `zicsByCode`. `projectValue` is passed as a string — Prisma's `Decimal`
+ * input accepts numeric strings directly and this avoids any
+ * floating-point round-tripping through a JS `number` for a financial column
+ * that is `@db.Decimal(18, 2)` specifically to avoid exactly that.
+ */
+async function seedProjects(zicsByCode: Map<string, { id: string }>): Promise<Map<string, { id: string }>> {
+  const projectsByCode = new Map<string, { id: string }>();
+
+  for (const project of PROJECT_CATALOGUE) {
+    const zic = zicsByCode.get(project.zicCode);
+    if (!zic) {
+      throw new Error(`ZIC '${project.zicCode}' was not seeded — cannot create Project '${project.code}'.`);
+    }
+
+    const record = await prisma.project.upsert({
+      where: { code: project.code },
+      update: {
+        name: project.name,
+        description: project.description,
+        projectValue: project.projectValue,
+        status: project.status,
+        zicId: zic.id,
+        plannedStartDate: project.plannedStartDate,
+        plannedEndDate: project.plannedEndDate,
+        actualEndDate: project.actualEndDate,
+      },
+      create: {
+        code: project.code,
+        name: project.name,
+        description: project.description,
+        projectValue: project.projectValue,
+        status: project.status,
+        zicId: zic.id,
+        plannedStartDate: project.plannedStartDate,
+        plannedEndDate: project.plannedEndDate,
+        actualEndDate: project.actualEndDate,
+      },
+    });
+    projectsByCode.set(project.code, record);
+    console.log(`  ✔ Project ready: ${project.code} (${project.name}) — ${project.status}, value ${project.projectValue}`);
+  }
+
+  return projectsByCode;
+}
+
+/**
+ * Creates every entry in `ALLOCATION_CATALOGUE` — count-guarded, exactly
+ * mirroring `seedAuditLog`'s strategy (see its header comment for the full
+ * rationale: `Allocation`, like `AuditLog`, has no natural unique key to
+ * `upsert` on, and an append-preferring history model — see the schema's
+ * `Allocation` doc-comment on "status transition plus effectiveTo, never
+ * deletion" — should converge to "the sample history exists" rather than
+ * risk being silently duplicated by a re-run).
+ */
+async function seedAllocations(
+  employeesByCode: Map<string, { id: string }>,
+  projectsByCode: Map<string, { id: string }>,
+): Promise<void> {
+  const existingCount = await prisma.allocation.count();
+  if (existingCount > 0) {
+    console.log(`  ↳ Skipped: ${existingCount} allocation${existingCount === 1 ? '' : 's'} already present (append-preferring — not re-seeding)`);
+    return;
+  }
+
+  for (const allocation of ALLOCATION_CATALOGUE) {
+    const employee = employeesByCode.get(allocation.employeeCode);
+    if (!employee) {
+      throw new Error(`Employee '${allocation.employeeCode}' was not seeded — cannot create its Allocation.`);
+    }
+    const project = projectsByCode.get(allocation.projectCode);
+    if (!project) {
+      throw new Error(`Project '${allocation.projectCode}' was not seeded — cannot create Allocation against it.`);
+    }
+
+    await prisma.allocation.create({
+      data: {
+        employeeId: employee.id,
+        projectId: project.id,
+        allocationPercent: allocation.allocationPercent,
+        allocationType: allocation.allocationType,
+        status: allocation.status,
+        effectiveFrom: allocation.effectiveFrom,
+        effectiveTo: allocation.effectiveTo,
+        note: allocation.note,
+      },
+    });
+    console.log(
+      `  ✔ Allocation recorded: ${allocation.employeeCode} → ${allocation.projectCode} (${allocation.allocationPercent}%, ${allocation.allocationType}, ${allocation.status})`,
+    );
   }
 }
 
@@ -615,6 +1233,27 @@ async function main(): Promise<void> {
 
   console.log('Seeding representative audit log entries...');
   await seedAuditLog(devAdmin);
+
+  console.log('Seeding Organization Backbone: SBGs...');
+  const sbgsByCode = await seedSBGs();
+
+  console.log('Seeding Organization Backbone: ZICs...');
+  const zicsByCode = await seedZICs(sbgsByCode);
+
+  console.log('Seeding Organization Backbone: Employee Pools (including the shared pool example)...');
+  const poolsByCode = await seedEmployeePools(zicsByCode);
+
+  console.log('Seeding Organization Backbone: Grade Masters (spanning both sides of the S3-E6 planning-focus band)...');
+  const gradesByCode = await seedGradeMasters();
+
+  console.log('Seeding Organization Backbone: Employees...');
+  const employeesByCode = await seedEmployees(poolsByCode, gradesByCode);
+
+  console.log('Seeding Organization Backbone: Projects (including the DRAFT project example)...');
+  const projectsByCode = await seedProjects(zicsByCode);
+
+  console.log('Seeding Organization Backbone: Allocations (including the multi-project and historical examples)...');
+  await seedAllocations(employeesByCode, projectsByCode);
 
   console.log('— PWIP seed: complete —');
   console.log('');

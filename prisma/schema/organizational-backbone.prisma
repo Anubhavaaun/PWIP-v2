@@ -1,12 +1,270 @@
 // =============================================================================
 // PWIP — Domain: Organizational Backbone
 // =============================================================================
-// PLACEHOLDER FILE — structural foundation only.
-//
 // Scope (per frozen PWIP database architecture): SBG / ZIC / Project hierarchy,
 // organizational units, role and designation masters, and the entities that
 // establish "who reports to whom, and where" across the organization.
 //
-// Domain models will be added during the relevant implementation phase.
-// No tables are defined in this placeholder.
+// PHASE 1 — Organization Backbone
+// ---------------------------------------------------------------------------
+// Implements the seven entities that every future intelligence module
+// (Resource Gap Engine, Transfer Hub, MPP Intelligence, the Recommendation
+// Engine, ...) ultimately depends upon — the org hierarchy, the people in it,
+// the work they're assigned to, and the linkage between the two:
+//
+//   SBG ──< ZIC ──< Project
+//            │
+//            ├──< EmployeePool ──< Employee >── GradeMaster
+//            │                         │
+//            └─────────────────────────┴──< Allocation >── Project
+//
+// This shape — and every field, index, relation, constraint, and naming
+// choice below — is the direct, unmodified translation of the FINAL Phase 1
+// Schema Specification (the design-review → implementation-plan → final-spec
+// gate sequence approved before this file was written). Two amendments made
+// during that review are called out inline at their exact landing points
+// (`Project.projectValue`, `Allocation.effectiveFrom`/`effectiveTo`) — they
+// are not incidental details; they are the two places this model would have
+// looked different had the review process not caught them.
+//
+// --- Conventions carried forward from Phases 0.2-0.5 ---
+//   - `id String @id @default(uuid())`, `code String @unique` natural keys,
+//     `@@map("snake_case_plural")` table names — matches `User`/`Role`/
+//     `FeatureFlag`/`AuditLog` exactly.
+//   - Free-form `String` fields for workflow-shaped vocabularies
+//     (`Project.status`, `Allocation.status`, `Allocation.allocationType`)
+//     rather than Prisma enums — mirrors `Permission.resource`/`.action`,
+//     `AuditLog.action`, `FeatureFlag.code`. A closed enum would force a
+//     migration every time a business process needs one more state or type;
+//     these are exactly the kind of bespoke, evolving vocabularies the
+//     Phase 0.3 design review identified CRUD-shaped enums as a poor fit for.
+//
+// --- One deliberate departure from the Phase 0.3 precedent: timestamps ---
+// `Role`/`Permission` omit `createdAt`/`updatedAt` (they are static-catalog
+// entities, seeded once and rarely touched). EVERY model in this file gets
+// both, uniformly — these are not static catalogues. `SBG`/`ZIC` get renamed
+// and re-scoped as the organization evolves (the Phase 1 design review's
+// Risk 6.8 named this directly), and `Employee`/`Project`/`Allocation`
+// mutate constantly. Two cheap columns, present everywhere uniformly, beat
+// "present on five of seven, absent on two for reasons a future reader has
+// to dig to understand" — and every one of them is a natural cross-reference
+// point for the `AuditLog` timeline once these entities are wired into it.
+//
+// --- The other deliberate departure: onDelete: Restrict, not Cascade ---
+// `RolePermission`/`UserRole`/`FeatureFlagAssignment` use `onDelete: Cascade`
+// correctly — they are join tables with no independent meaning once their
+// parent is gone. None of these seven models are join tables; every one is a
+// first-class record whose silent disappearance via cascade would be a
+// data-loss incident, not a cleanup. `Restrict` (Postgres' integrity-
+// preserving default) is used on every relation below — paired with the
+// soft-delete (`isActive`) posture established since Phase 0.2, hard deletes
+// of these entities should essentially never happen; `Restrict` makes that
+// true by construction rather than by convention alone.
 // =============================================================================
+
+model SBG {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  zics ZIC[]
+
+  @@map("sbgs")
+}
+
+model ZIC {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  sbgId String
+  sbg   SBG    @relation(fields: [sbgId], references: [id], onDelete: Restrict)
+
+  employeePools EmployeePool[]
+  projects      Project[]
+
+  @@index([sbgId])
+  @@map("zics")
+}
+
+/// `zicId` is nullable BY DESIGN — `null` means "shared, organization-wide
+/// pool"; non-null means "owned by, and locally scoped to, one ZIC." This
+/// single nullable column is what reconciles the "ZIC ownership" and "shared
+/// pools" assumptions without contradiction (Phase 1 design review §2) —
+/// deliberately not a `scope` enum or a separate `SharedPool` entity, neither
+/// of which the approved spec asked for or evidenced a need for.
+model EmployeePool {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  zicId String?
+  zic   ZIC?    @relation(fields: [zicId], references: [id], onDelete: Restrict)
+
+  employees Employee[]
+
+  @@index([zicId])
+  @@map("employee_pools")
+}
+
+/// `sequence` gives this otherwise free-form grade catalogue a comparable
+/// order — the one thing a "is this grade within the S3-E6 band" check
+/// cannot exist without. `isPlanningFocus` operationalizes the approved
+/// "S3-E6 planning focus" assumption AS DATA rather than as a hardcoded
+/// range comparison: the in-focus band can be marked — and later adjusted —
+/// without a code change, while every grade outside it remains fully
+/// representable. This is how the Phase 1 design review's Risk 6.2
+/// ("S3-E6 planning focus must not become a schema-level exclusion") gets
+/// resolved by construction: the schema represents the WHOLE spectrum, and
+/// "what we focus planning on" is one boolean column away, queryable,
+/// filterable, and adjustable — never an exclusion baked into the shape of
+/// the data itself.
+model GradeMaster {
+  id              String   @id @default(uuid())
+  code            String   @unique
+  name            String
+  sequence        Int
+  isPlanningFocus Boolean  @default(false)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  employees Employee[]
+
+  @@index([sequence])
+  @@map("grade_masters")
+}
+
+model Employee {
+  id            String    @id @default(uuid())
+  employeeCode  String    @unique
+  name          String
+  designation   String?
+  email         String?
+  phone         String?
+  dateOfJoining DateTime?
+  dateOfExit    DateTime?
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  poolId String
+  pool   EmployeePool @relation(fields: [poolId], references: [id], onDelete: Restrict)
+
+  gradeId String
+  grade   GradeMaster @relation(fields: [gradeId], references: [id], onDelete: Restrict)
+
+  allocations Allocation[]
+
+  @@index([poolId])
+  @@index([gradeId])
+  @@map("employees")
+}
+
+/// === AMENDMENT 1 (final-review gate) ===
+/// `projectValue` is MANDATORY `Decimal` — never null, never optional.
+/// `valueBand` does not exist anywhere on this model — it was removed
+/// entirely by an earlier amendment; bands are now a pure service-layer
+/// derivation over this one authoritative number (no enum-vs-future-FK
+/// tension survives into the schema at all — Risk 6.3 closed by elimination).
+/// A project that pre-dates financial approval is represented through
+/// `status = "DRAFT"` and/or `isActive = false` — exactly as directed —
+/// because every downstream calculation this column feeds (Project
+/// Classification, MPP, Delay Factor, SSI, Workforce Planning, the
+/// Recommendation Engine) needs this number to be PRESENT for every project
+/// it ever reasons over, not optionally present. A `CHECK (project_value >= 0)`
+/// constraint (hand-authored into the migration — see its header) backs this
+/// up at the database layer: mandatory AND non-negative, because a column
+/// this many calculations key off of must never be allowed to corrupt them.
+model Project {
+  id           String   @id @default(uuid())
+  code         String   @unique
+  name         String
+  description  String?
+  projectValue Decimal  @db.Decimal(18, 2)
+  status       String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  plannedStartDate DateTime?
+  plannedEndDate   DateTime?
+  actualEndDate    DateTime?
+
+  zicId String
+  zic   ZIC    @relation(fields: [zicId], references: [id], onDelete: Restrict)
+
+  allocations Allocation[]
+
+  @@index([zicId])
+  @@index([status])
+  @@map("projects")
+}
+
+/// === AMENDMENT 2 (final-review gate) ===
+/// `effectiveFrom`/`effectiveTo` replace what would otherwise have been
+/// `startDate`/`endDate` — establishing, in advance, the business-neutral
+/// date-pair vocabulary that Transfer Effective Dates, Project Dates, and
+/// Allocation Revision Dates will all want to share later. Naming this pair
+/// `effectiveFrom`/`effectiveTo` HERE, on the very first model in the
+/// platform that needs an effective-dated range, is what makes "shared
+/// vocabulary" true by precedent rather than by retrofit.
+///
+/// `allocationType` and `status` are free-form `String` — see this file's
+/// header comment for why (mirrors `Permission.action`/`AuditLog.action`/
+/// `FeatureFlag.code`; illustrative vocabularies: `allocationType` ∈ {PRIMARY,
+/// SECONDARY, SHADOW, BACKFILL, TEMPORARY}, `status` ∈ {PLANNED, ACTIVE,
+/// COMPLETED, CANCELLED} — neither enforced by the schema, both owned by the
+/// service layer exactly as their siblings are).
+///
+/// Ending an allocation is a STATUS TRANSITION plus an `effectiveTo` —
+/// NEVER an in-place deletion or destructive update. This is the same
+/// append-preferring, history-preserving posture `AuditLog` modeled in
+/// Phase 0.5 (design review Risk 6.5): an employee's deployment history must
+/// remain queryable after the engagement ends, and a project's staffing
+/// history after it closes.
+///
+/// Two `CHECK` constraints (hand-authored into the migration — see its
+/// header) back the single-row invariants no Prisma annotation can express:
+/// `allocation_percent` must be a valid percentage (0-100), and
+/// `effective_to`, when present, must be strictly after `effective_from`.
+/// The one invariant that remains genuinely impossible to express here —
+/// "this employee's CONCURRENT allocations must not sum past 100%" — is a
+/// cross-row, time-windowed rule that belongs to `AllocationService`, not to
+/// any single table's constraints (Risk 6.1, carried forward unchanged: the
+/// same division of labour `FeatureFlagResolutionService`'s tiered logic and
+/// `AuditInterceptor`'s never-throws contract already embody).
+model Allocation {
+  id                String    @id @default(uuid())
+  allocationPercent Decimal   @db.Decimal(5, 2)
+  allocationType    String
+  status            String
+  effectiveFrom     DateTime
+  effectiveTo       DateTime?
+  note              String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, status])
+  @@index([projectId, status])
+  @@index([effectiveFrom])
+  @@map("allocations")
+}

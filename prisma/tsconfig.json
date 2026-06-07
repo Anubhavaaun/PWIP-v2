@@ -1,0 +1,40 @@
+{
+  // =============================================================================
+  // PWIP — `prisma/seed.ts` ts-node compilation config
+  // =============================================================================
+  // Deliberately does NOT `extend` the workspace root `tsconfig.base.json`.
+  //
+  // `prisma.config.ts`'s `migrations.seed` command runs `seed.ts` through
+  // `ts-node --compiler-options {"module":"commonjs"}` — CommonJS is what
+  // `ts-node`'s `require`-based execution model needs for a standalone script
+  // run outside any bundler. But the workspace root config sets
+  // `"moduleResolution": "nodenext"` (which TS5110 requires to be paired with
+  // `"module": "nodenext"`, not `"commonjs"`) AND `"customConditions"` (which
+  // TS5098 only permits under `"node16"`/`"nodenext"`/`"bundler"` resolution).
+  // Layering `module: commonjs` on top of that inherited config is therefore
+  // *unsatisfiable* — two of the inherited options directly contradict the one
+  // override the seed command supplies, regardless of what that override is.
+  //
+  // `ts-node` resolves the tsconfig nearest to the file being compiled before
+  // walking up to the workspace root, so this small, standalone, root-config-
+  // independent file is what makes `pnpm prisma:seed` / `prisma db seed`
+  // (and, transitively, `prisma migrate dev` / `prisma migrate reset`, which
+  // invoke the same configured seed command) actually runnable — a prerequisite
+  // for the Phase 1.1 "seed validation" deliverable that, on inspection, has
+  // been latently broken since the seed script was first introduced in
+  // Phase 0.2 (no live PostgreSQL in this environment ever exercised it
+  // end-to-end before now).
+  // =============================================================================
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "target": "es2021",
+    "lib": ["es2021"],
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "strict": true
+  },
+  "include": ["seed.ts"]
+}
