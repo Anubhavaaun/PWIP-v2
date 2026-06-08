@@ -8,6 +8,7 @@ import { PermissionProvider } from './app/auth/permission-context';
 import { FeatureFlagProvider } from './app/feature-flags/feature-flag-context';
 import { OrganizationQueryProvider } from './app/organization-query/organization-query-context';
 import { ProjectIntelligenceProvider } from './app/project-intelligence/project-intelligence-context';
+import { TransferIntelligenceProvider } from './app/transfer-intelligence/transfer-intelligence-context';
 
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement,
@@ -81,6 +82,19 @@ root.render(
         ./app/project-intelligence/project-intelligence-context for the full
         rationale, including the one place it deliberately diverges from
         `OrganizationQueryContext` (Decimal fields stay `string`, not `number`).
+
+        TransferIntelligenceProvider is nested innermost of all — the Phase
+        3.2 addition backing the five Transfer Intelligence pages
+        (`GET /transfer-intelligence/*`). It is `OrganizationQueryProvider`'s
+        direct sibling in spirit and shape once again: five independent
+        `fetchX(): Promise<...>` seams, no cached state of its own, each page
+        owning its own `(loading, error, data)` lifecycle via the same shared
+        `useQueryResource` hook. Unlike `ProjectIntelligenceProvider`, it has
+        no `Prisma.Decimal` boundary to mind at all — `TransferRequest` (see
+        its schema) carries none, so every figure this layer computes or
+        passes through is already a plain `number`/`string`/`null`. See
+        ./app/transfer-intelligence/transfer-intelligence-context for the
+        full rationale.
       */}
       <AuthProvider>
         <PermissionProvider>
@@ -88,7 +102,9 @@ root.render(
             <AuditProvider>
               <OrganizationQueryProvider>
                 <ProjectIntelligenceProvider>
-                  <App />
+                  <TransferIntelligenceProvider>
+                    <App />
+                  </TransferIntelligenceProvider>
                 </ProjectIntelligenceProvider>
               </OrganizationQueryProvider>
             </AuditProvider>

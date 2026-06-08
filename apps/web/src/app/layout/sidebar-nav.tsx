@@ -19,6 +19,14 @@ import './sidebar-nav.css';
  * boundary, and both sides read the same permission code so they can never
  * silently drift apart.
  *
+ * Phase 3.2 addition — a "Transfer Intelligence" group, the SAME shape one
+ * permission level down: every one of its five routes is gated
+ * `@RequirePermissions('transfer.read')` on `TransferIntelligenceQueryController`
+ * (see that controller's header for why `transfer.read` — already universally
+ * granted — is the correct, zero-new-surface choice), so the whole group is
+ * wrapped in one `<Can permission="transfer.read">`, identically to how
+ * "Organization" wraps its five routes in `organization-query.read`.
+ *
  * Built on `<NavLink>` rather than plain `<Link>` so the active route gets a
  * distinct visual treatment for free (`isActive` → `--active` modifier
  * class) — the conventional "where am I" affordance for a persistent sidebar.
@@ -40,6 +48,24 @@ const ORGANIZATION_ITEMS: NavItem[] = [
   { to: '/organization/project-staffing', label: 'Project Staffing' },
   { to: '/organization/employee-utilization', label: 'Employee Utilization' },
   { to: '/organization/utilization', label: 'Utilization Summary' },
+];
+
+/**
+ * Phase 3.2 addition — the five Transfer Intelligence routes, gated by the
+ * SAME `transfer.read` permission `TransferIntelligenceQueryController`
+ * enforces on every one of its routes (see `App`'s header for the full "two
+ * layers reading the same permission code" rationale this group's `<Can>`
+ * wrapper below restates). `end: true` on the dashboard entry only — the same
+ * "don't let a prefix route stay highlighted on every child page" reasoning
+ * `PRIMARY_ITEMS`'s `Dashboard` entry documents, needed here because
+ * `/transfer-intelligence` is a literal prefix of every other route in this group.
+ */
+const TRANSFER_INTELLIGENCE_ITEMS: NavItem[] = [
+  { to: '/transfer-intelligence', label: 'Dashboard', end: true },
+  { to: '/transfer-intelligence/pipeline', label: 'Pipeline' },
+  { to: '/transfer-intelligence/aging', label: 'Aging' },
+  { to: '/transfer-intelligence/source-destination', label: 'Source / Destination' },
+  { to: '/transfer-intelligence/employees', label: 'Employee History' },
 ];
 
 function renderItem(item: NavItem) {
@@ -67,6 +93,13 @@ export function SidebarNav() {
         <div className="sidebar-nav__section">
           <span className="sidebar-nav__heading">Organization</span>
           <ul className="sidebar-nav__group">{ORGANIZATION_ITEMS.map(renderItem)}</ul>
+        </div>
+      </Can>
+
+      <Can permission="transfer.read">
+        <div className="sidebar-nav__section">
+          <span className="sidebar-nav__heading">Transfer Intelligence</span>
+          <ul className="sidebar-nav__group">{TRANSFER_INTELLIGENCE_ITEMS.map(renderItem)}</ul>
         </div>
       </Can>
     </nav>

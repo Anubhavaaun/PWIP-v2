@@ -11,6 +11,11 @@ import { PoolCapacityPage } from './organization/pool-capacity-page';
 import { ProjectStaffingPage } from './organization/project-staffing-page';
 import { UtilizationSummaryPage } from './organization/utilization-summary-page';
 import { ProjectIntelligencePage } from './project-intelligence/project-intelligence-page';
+import { EmployeeTransferHistoryPage } from './transfer-intelligence/employee-transfer-history-page';
+import { TransferAgingPage } from './transfer-intelligence/transfer-aging-page';
+import { TransferDashboardPage } from './transfer-intelligence/transfer-dashboard-page';
+import { TransferPipelinePage } from './transfer-intelligence/transfer-pipeline-page';
+import { TransferSourceDestinationPage } from './transfer-intelligence/transfer-source-destination-page';
 
 /**
  * App
@@ -58,6 +63,26 @@ import { ProjectIntelligencePage } from './project-intelligence/project-intellig
  *    enforces (it composes `ProjectService`/`ProjectFinancialService`/etc.,
  *    not `OrganizationQueryService` — so it carries `project.read`, not
  *    `organization-query.read`).
+ *
+ *  - **Transfer Intelligence** (`/transfer-intelligence`, `/transfer-
+ *    intelligence/pipeline`, `/transfer-intelligence/aging`, `/transfer-
+ *    intelligence/source-destination`, `/transfer-intelligence/employees`,
+ *    Phase 3.2): five flat, ORGANIZATION-WIDE routes — the Transfer-domain
+ *    mirror of the five Organization Query routes above, right down to the
+ *    "static sidebar entries, gated by one shared permission" shape (compare
+ *    Project Intelligence's single project-scoped DETAIL route, reachable
+ *    only by drilling down — there is no list of "transfer requests by
+ *    employee" anywhere in this UI to drill down FROM, so
+ *    `/transfer-intelligence/employees` is a small lookup-by-id form, not a
+ *    parameterized landing route; see `EmployeeTransferHistoryPage`'s header
+ *    for the full "why a form, not a route param" reasoning). Each wrapped in
+ *    `<RequirePermission permission="transfer.read">`, mirroring
+ *    `TransferIntelligenceQueryController`'s own
+ *    `@RequirePermissions('transfer.read')` guard on every one of its five
+ *    routes — the same "two layers reading the same permission code" posture,
+ *    keyed to the one permission that controller's header explains is the
+ *    natural, zero-new-surface choice (every figure here is computed
+ *    exclusively from rows already readable by anyone holding `transfer.read`).
  *
  *  - A trailing wildcard redirects anything unmatched back to `/` — inside
  *    the shell, `<ProtectedRoute>` takes over from there for signed-out
@@ -125,6 +150,47 @@ export function App() {
           element={
             <RequirePermission permission="project.read">
               <ProjectIntelligencePage />
+            </RequirePermission>
+          }
+        />
+
+        <Route
+          path="/transfer-intelligence"
+          element={
+            <RequirePermission permission="transfer.read">
+              <TransferDashboardPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/transfer-intelligence/pipeline"
+          element={
+            <RequirePermission permission="transfer.read">
+              <TransferPipelinePage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/transfer-intelligence/aging"
+          element={
+            <RequirePermission permission="transfer.read">
+              <TransferAgingPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/transfer-intelligence/source-destination"
+          element={
+            <RequirePermission permission="transfer.read">
+              <TransferSourceDestinationPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/transfer-intelligence/employees"
+          element={
+            <RequirePermission permission="transfer.read">
+              <EmployeeTransferHistoryPage />
             </RequirePermission>
           }
         />

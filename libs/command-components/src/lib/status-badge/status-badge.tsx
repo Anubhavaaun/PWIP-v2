@@ -106,4 +106,36 @@ export function toneForScheduleStressClassification(classification: string): Sta
   return SCHEDULE_STRESS_CLASSIFICATION_TONES[classification.toUpperCase()] ?? 'neutral';
 }
 
+/**
+ * Shared `TransferRequest.status` → tone mapping — Phase 3.2 addition,
+ * following `toneForProjectStatus`'s exact "best-effort lookup over the
+ * service/workflow-owned vocabulary, safe `info` fallback" shape (the status
+ * catalogue here is likewise a free-form `String` column in the schema —
+ * see `transfer-recommendation.prisma` — whose closed five-value vocabulary
+ * is owned by `WORKFLOW_DEFINITIONS.TransferRequest`, not the schema itself;
+ * see `WorkflowService`'s header). The five tones read as a lifecycle
+ * narrative at a glance: `DRAFT` (`neutral` — not yet in motion, like
+ * `toneForProjectStatus`'s `DRAFT`), `SUBMITTED` (`info` — awaiting a
+ * decision, the same "in progress, nothing to worry about yet" register
+ * `toneForMilestoneStatus` gives `IN_PROGRESS`), `APPROVED` (`positive` —
+ * the successful terminal state), `REJECTED` (`danger` — the negative
+ * terminal decision a reviewer should notice immediately), `CANCELLED`
+ * (`warning` — distinct from `REJECTED`'s "someone said no": withdrawn
+ * before a decision was reached, worth a second glance but not alarming —
+ * the same three-way "done / still moving / given up on" distinction
+ * `toneForMilestoneStatus` draws between `COMPLETED`/`DELAYED`/`CANCELLED`,
+ * applied to this domain's own terminal-state trio).
+ */
+const TRANSFER_STATUS_TONES: Record<string, StatusBadgeTone> = {
+  DRAFT: 'neutral',
+  SUBMITTED: 'info',
+  APPROVED: 'positive',
+  REJECTED: 'danger',
+  CANCELLED: 'warning',
+};
+
+export function toneForTransferStatus(status: string): StatusBadgeTone {
+  return TRANSFER_STATUS_TONES[status.toUpperCase()] ?? 'info';
+}
+
 export default StatusBadge;

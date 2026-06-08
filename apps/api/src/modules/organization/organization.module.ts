@@ -176,6 +176,21 @@ import { TransferRequestService } from './transfer-request/transfer-request.serv
    * duplication the user's constraint forbids) — is the one-class-of-truth
    * choice, generalized from "repositories" to "services" as the unit of
    * reuse this phase's composition actually needs.
+   *
+   * Phase 3.2 addition — `TransferRequestRepository` exported alongside them,
+   * for the new sibling `TransferIntelligenceQueryModule`. Its
+   * `TransferIntelligenceQueryService.getEmployeeHistory` reuses
+   * `findMany({ employeeId })` verbatim — per the Phase 3.2 spec's explicit
+   * "Reuse Existing Logic: ...TransferRequestRepository" instruction (see
+   * that service's header for exactly where "reuse the existing repository"
+   * and "this layer needs its own bulk-shaped fetch" diverge). This is
+   * REPOSITORY-level reuse — like Phase 2.4's `ProjectRepository`/
+   * `ProjectMilestoneRepository` exports (raw data + an existence check the
+   * importer composes itself), not Phase 2.5's SERVICE-level reuse — because
+   * `TransferIntelligenceQueryService` needs none of `TransferRequestService`'s
+   * MUTATION surface (`create`/`transition`), only the one read
+   * `TransferRequestRepository` already performs exactly right. Same
+   * one-class-of-truth choice, same shape, a fourth entity later.
    */
   exports: [
     ProjectRepository,
@@ -183,6 +198,7 @@ import { TransferRequestService } from './transfer-request/transfer-request.serv
     ProjectService,
     ProjectFinancialService,
     ProjectMilestoneService,
+    TransferRequestRepository,
   ],
 })
 export class OrganizationModule {}
