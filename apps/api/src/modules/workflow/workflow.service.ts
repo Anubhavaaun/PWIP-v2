@@ -1,16 +1,19 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 
 /**
- * The three entity types this engine currently knows how to drive — exactly
- * the three the Phase 2.3 brief names ("a reusable workflow/state-transition
- * engine for Projects, Financials, and Milestones"). A `Record<WorkflowEntityType,
- * ...>` below is what makes `WORKFLOW_DEFINITIONS` exhaustive at compile time:
- * adding a fourth entity type here forces a compile error everywhere a
- * definition is missing, the same "the type system is the checklist" posture
- * `MILESTONE_STATUS_VOCABULARY`/`SUPPORTED_CURRENCIES` already lean on for
- * their own closed vocabularies.
+ * The entity types this engine currently knows how to drive — the three the
+ * Phase 2.3 brief named ("a reusable workflow/state-transition engine for
+ * Projects, Financials, and Milestones"), plus `TransferRequest` — the Phase
+ * 3.1 "Transfer Hub Foundation" addition (see `WORKFLOW_DEFINITIONS`'s
+ * `--- TransferRequest ---` section below for its five-state machine). A
+ * `Record<WorkflowEntityType, ...>` below is what makes `WORKFLOW_DEFINITIONS`
+ * exhaustive at compile time: adding a new entity type here forces a compile
+ * error everywhere a definition is missing — the same "the type system is the
+ * checklist" posture `MILESTONE_STATUS_VOCABULARY`/`SUPPORTED_CURRENCIES`
+ * already lean on for their own closed vocabularies, now extended a fourth
+ * time with zero new architecture invented.
  */
-export type WorkflowEntityType = 'Project' | 'ProjectFinancial' | 'ProjectMilestone';
+export type WorkflowEntityType = 'Project' | 'ProjectFinancial' | 'ProjectMilestone' | 'TransferRequest';
 
 /**
  * One workflow definition: every recognised state mapped to the list of
@@ -101,6 +104,28 @@ type WorkflowStateMap = Readonly<Record<string, readonly string[]>>;
  * contradiction of it: every transition the brief named is present, intact,
  * and unchanged; one additional state and its transitions were added to
  * cover what Phase 2.1/2.2 already established as real.
+ *
+ * --- TransferRequest (five states, Phase 3.1 "Transfer Hub Foundation") ---
+ *   DRAFT ──▶ SUBMITTED, CANCELLED
+ *   SUBMITTED ──▶ APPROVED, REJECTED, CANCELLED
+ *   APPROVED ──▶ (terminal)
+ *   REJECTED ──▶ (terminal)
+ *   CANCELLED ──▶ (terminal)
+ *
+ * Structurally closest to `ProjectFinancial` — a single linear review gate
+ * with terminal outcomes and no re-open paths — the right sibling to model
+ * after per the approved Phase 3.1 design review. Two refinements beyond the
+ * brief's three literal branches (`DRAFT→SUBMITTED→APPROVED`/`→REJECTED`,
+ * `DRAFT→CANCELLED`), both ADDITIVE EDGES on the same five states, no new
+ * states invented:
+ *   - `SUBMITTED ──▶ CANCELLED` added: a requester must be able to withdraw a
+ *     pending request before anyone decides on it ("I submitted this by
+ *     mistake"), not only while it's still a private `DRAFT`.
+ *   - `REJECTED ──▶ DRAFT` deliberately OMITTED (unlike `ProjectFinancial`'s
+ *     `REVIEW → DRAFT` send-back): a transfer decision is a closed governance
+ *     event, not an iterative review cycle — "try again" means filing a NEW
+ *     `TransferRequest` (preserving the rejected one as an immutable
+ *     historical record), not mutating a decided one back to life.
  * =============================================================================
  */
 export const WORKFLOW_DEFINITIONS: Readonly<Record<WorkflowEntityType, WorkflowStateMap>> = Object.freeze({
@@ -123,6 +148,13 @@ export const WORKFLOW_DEFINITIONS: Readonly<Record<WorkflowEntityType, WorkflowS
     IN_PROGRESS: ['COMPLETED', 'CANCELLED', 'DELAYED'],
     DELAYED: ['IN_PROGRESS', 'COMPLETED', 'CANCELLED'],
     COMPLETED: [],
+    CANCELLED: [],
+  }),
+  TransferRequest: Object.freeze({
+    DRAFT: ['SUBMITTED', 'CANCELLED'],
+    SUBMITTED: ['APPROVED', 'REJECTED', 'CANCELLED'],
+    APPROVED: [],
+    REJECTED: [],
     CANCELLED: [],
   }),
 });

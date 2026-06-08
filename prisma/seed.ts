@@ -23,8 +23,16 @@
  *      `FeatureFlagResolutionService`'s evaluation logic end to end
  *   6. A representative spread of `AuditLog` entries — spanning `User`,
  *      `Project`, and `Transfer` entity types, including a genuine
- *      multi-event timeline for one sample transfer (`TRANSFER_INITIATED`
- *      → `TRANSFER_APPROVED`) — so `GET /audit/recent` and
+ *      multi-event timeline for one sample transfer (`TRANSFER_REQUESTED`
+ *      → `TRANSFER_APPROVED`, `{ fromStatus, toStatus }` metadata — updated
+ *      in Phase 3.1 to match the real `TransferRequest` lifecycle vocabulary
+ *      `WORKFLOW_DEFINITIONS.TransferRequest`/`TransferRequestService.
+ *      transition` actually emit, reconciling a pre-existing discrepancy:
+ *      these Phase 0.5 illustrative fixtures predated the real domain model
+ *      and had modelled a transfer as a project-to-project move
+ *      (`{ fromProjectId, toProjectId }`) — a shape the approved Phase 3.1
+ *      design review's pool-to-pool `TransferRequest` schema does not use)
+ *      — so `GET /audit/recent` and
  *      `GET /audit/entity/:type/:id` both have something real to return
  *      (see `seedAuditLog`'s header comment for the full rationale)
  *   7. The full Phase 1 Organization Backbone: SBGs, ZICs, EmployeePools,
@@ -46,6 +54,18 @@
  *          shape exercised on real, terminated history)
  *        - `Project.projectValue` spanning multiple orders of magnitude —
  *          believable material for the service-layer value-band derivation
+ *   8. Phase 3.1 — Transfer Hub Foundation: four `TransferRequest` rows
+ *      (`seedTransferRequests`) exercising EVERY reachable terminal path
+ *      through `WORKFLOW_DEFINITIONS.TransferRequest`'s five-state machine —
+ *      bare `DRAFT`, `DRAFT → SUBMITTED → APPROVED`, `→ REJECTED`, and
+ *      `→ CANCELLED` — each with a fully-populated `TransferStatusTransition`
+ *      trail and (for the two decision outcomes) real `decidedBy*`/
+ *      `decidedAt`/`decisionRemarks` values, proving the mandatory Phase 3.1
+ *      "decision fields" rename is populated data end to end. Every fixture
+ *      also carries a genuine future `effectiveTransferDate` — the field the
+ *      first mandatory Phase 3.1 adjustment introduced specifically for
+ *      future forecasting modules to query (see `TRANSFER_REQUEST_CATALOGUE`'s
+ *      header for the full per-fixture rationale).
  *
  * Idempotent by design — every write uses `upsert` keyed on a unique field
  * (`Role.code` / `User.username` / `Permission.code` / `FeatureFlag.code` /
@@ -235,21 +255,37 @@ const ROLE_PERMISSION_ASSIGNMENTS: Record<string, string[]> = {
   ADMIN: PERMISSION_CATALOGUE.map((p) => buildPermissionCode(p.resource, p.action)),
 
   // CGM: senior cross-domain oversight, with override authority.
+  //
+  // Phase 3.1 fix: 'transfer.reject' was catalogued (see PERMISSION_CATALOGUE
+  // — "Reject a pending transfer request") but never assigned to ANY role —
+  // a seed-data gap surfaced during the Transfer Hub Foundation design review
+  // (the approved review's §6: "nobody could reject a transfer even though
+  // the permission exists"). Approving and rejecting are the same
+  // decision-making act for the same actor (the brief itself names
+  // 'TRANSFER_APPROVED'/'TRANSFER_REJECTED' as siblings); CGM/DIRECTOR — the
+  // two roles already carrying 'transfer.approve' — are the obvious, minimal
+  // correction. This is a corrective EDIT to an existing role's assignment
+  // list, not the creation of a new permission — Architectural Rule 4
+  // ("reuse existing RBAC... do not create permissions without justification")
+  // is honoured by fixing what already exists rather than adding to it.
   CGM: [
     'project.read', 'project.approve',
     'employee.read',
     'sbg.read', 'zic.read', 'employee_pool.read', 'grade_master.read', 'allocation.read', 'organization-query.read',
-    'transfer.read', 'transfer.approve',
+    'transfer.read', 'transfer.approve', 'transfer.reject',
     'mpp.read',
     'governance.read', 'governance.override', 'governance.audit_view',
   ],
 
   // Director: directorate-level oversight and approval — read + approve, no override.
+  // (Phase 3.1: 'transfer.reject' added alongside 'transfer.approve' — see
+  // the CGM comment immediately above for the full rationale; the same
+  // pre-existing seed-data gap applied here too.)
   DIRECTOR: [
     'project.read', 'project.approve',
     'employee.read',
     'sbg.read', 'zic.read', 'employee_pool.read', 'grade_master.read', 'allocation.read', 'organization-query.read',
-    'transfer.read', 'transfer.approve',
+    'transfer.read', 'transfer.approve', 'transfer.reject',
     'mpp.read',
     'governance.read',
   ],
@@ -562,6 +598,17 @@ function hoursAgo(hours: number): Date {
 }
 
 /**
+ * The forward-looking sibling of `hoursAgo` — used exclusively for
+ * `TransferRequest.effectiveTransferDate` (see `TRANSFER_REQUEST_CATALOGUE`'s
+ * header for why every fixture populates it with a genuine future date: it is
+ * the literal field the user's first mandatory Phase 3.1 adjustment added so
+ * future forecasting modules have something real to query).
+ */
+function daysFromNow(days: number): Date {
+  return new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+}
+
+/**
  * Representative sample audit entries — the **SEED DATA** the Phase 0.5 spec
  * asks for ("Create representative sample audit entries"). Deliberately
  * spans all three entity-type families a real audit trail will need to
@@ -574,12 +621,28 @@ function hoursAgo(hours: number): Date {
  *   - `Project`  → `PROJECT_UPDATE`, the canonical "something about a managed
  *                  entity changed" shape future business modules will record
  *   - `Transfer` → TWO entries sharing the *same* `(entityType, entityId)`
- *                  pair — `TRANSFER_INITIATED` then `TRANSFER_APPROVED` —
+ *                  pair — `TRANSFER_REQUESTED` then `TRANSFER_APPROVED` —
  *                  deliberately chosen to give `GET /audit/entity/Transfer/...`
  *                  a genuine multi-event timeline to return, not just a
  *                  single isolated record. This is the one entity in the
  *                  sample set that demonstrates what "entity timeline
  *                  retrieval" is actually *for*.
+ *
+ *                  RECONCILED in Phase 3.1: these two entries originally read
+ *                  `TRANSFER_INITIATED`/`TRANSFER_APPROVED` with
+ *                  `{ fromProjectId, toProjectId }` metadata — a project-to-
+ *                  project shape that predated, and conflicted with, the real
+ *                  `TransferRequest` domain model the Transfer Hub Foundation
+ *                  introduced (pool-to-pool, `{ fromStatus, toStatus, reason }`
+ *                  — see `TransferRequestService.transition`). Updated here to
+ *                  `TRANSFER_REQUESTED`/`TRANSFER_APPROVED` with
+ *                  `{ fromStatus, toStatus }` metadata so this illustrative
+ *                  Phase 0.5 fixture now matches the vocabulary the real
+ *                  domain actually emits — exactly the discrepancy the
+ *                  approved Phase 3.1 design review flagged as "almost
+ *                  certainly placeholder/illustrative demo data written
+ *                  before the real domain model existed... a one-line seed
+ *                  fix, not a design blocker."
  *
  * Ordered oldest-first by `hoursAgo(...)` offset — `AuditService.getEntityTimeline`
  * sorts ascending, so seeding in chronological order means the data already
@@ -602,16 +665,16 @@ const SAMPLE_AUDIT_ENTRIES: Array<{
   {
     entityType: 'Transfer',
     entityId: 'sample-transfer-0001',
-    action: 'TRANSFER_INITIATED',
+    action: 'TRANSFER_REQUESTED',
     hoursAgoOffset: 72,
-    metadataJson: { fromProjectId: 'sample-project-0001', toProjectId: 'sample-project-0002' },
+    metadataJson: { fromStatus: 'DRAFT', toStatus: 'SUBMITTED' },
   },
   {
     entityType: 'Transfer',
     entityId: 'sample-transfer-0001',
     action: 'TRANSFER_APPROVED',
     hoursAgoOffset: 48,
-    metadataJson: { fromProjectId: 'sample-project-0001', toProjectId: 'sample-project-0002' },
+    metadataJson: { fromStatus: 'SUBMITTED', toStatus: 'APPROVED' },
   },
   {
     entityType: 'User',
@@ -1291,6 +1354,129 @@ const PROJECT_STATUS_TRANSITION_CATALOGUE: {
   },
 ];
 
+/**
+ * Phase 3.1 "Transfer Hub Foundation" — sample `TransferRequest` rows
+ * exercising EVERY reachable terminal path through `WORKFLOW_DEFINITIONS.
+ * TransferRequest`'s five-state machine (`DRAFT → SUBMITTED → {APPROVED,
+ * REJECTED, CANCELLED}`, plus the bare `DRAFT` starting point), exactly the
+ * "sample TransferRequest/TransferStatusTransition rows exercising each
+ * lifecycle path" the approved Phase 3.1 design review's Migration Impact
+ * section called for:
+ *
+ *   - `TRF-2026-000001` (`EMP-1001`) — still `DRAFT`: the "just created, not
+ *     yet submitted" example — the one row with NO transitions yet, proving
+ *     a request can exist and be queryable before its lifecycle has begun.
+ *   - `TRF-2026-000002` (`EMP-1002`) — `DRAFT → SUBMITTED → APPROVED`: the
+ *     "decision reached" example, carrying real `decidedBy*`/`decidedAt`/
+ *     `decisionRemarks` values — proof the mandatory Phase 3.1 rename
+ *     ("both APPROVED and REJECTED are decision outcomes") is populated data,
+ *     not just a schema column nobody writes to.
+ *   - `TRF-2026-000003` (`EMP-1003`) — `DRAFT → SUBMITTED → REJECTED`: the
+ *     other decision outcome, equally carrying `decidedBy*`/`decidedAt`/
+ *     `decisionRemarks` — the exact symmetry the rename rationale describes.
+ *   - `TRF-2026-000004` (`EMP-1005`) — `DRAFT → SUBMITTED → CANCELLED`: the
+ *     "withdrawn by its own requester" example — the one approved-design
+ *     ADDITION to the base workflow (`SUBMITTED → CANCELLED`), and notably
+ *     a TERMINAL state that is NOT a "decision" (no `decidedBy*` stamped —
+ *     mirrors `TransferRequestService.transition`'s `isDecision` guard,
+ *     which is `false` for `CANCELLED` regardless of `fromStatus`).
+ *
+ * Employees and pools are drawn straight from `EMPLOYEE_CATALOGUE`/
+ * `EMPLOYEE_POOL_CATALOGUE` — each fixture moves its employee BETWEEN two
+ * DISTINCT pools (the same `assertDistinctPools` rule `TransferRequestService.
+ * create` enforces), and deliberately uses FOUR DIFFERENT employees so no
+ * fixture collides with `assertEmployeeNotInTransition`'s "at most one
+ * DRAFT/SUBMITTED request per employee" rule — exactly the constraint that
+ * rule polices, made visible as internally-consistent seed data.
+ *
+ * `effectiveTransferDate` is populated on every fixture (a future date,
+ * `effectiveDaysFromNow` days out) — the literal field the first of the
+ * user's three mandatory Phase 3.1 adjustments introduced specifically so
+ * "future Resource Gap, Workforce Planning, Capacity Planning, and
+ * Deployment modules will need this date for forecasting." Seeding it now
+ * means those future modules' own seed/integration work will find real,
+ * non-null values to query against from day one.
+ *
+ * `requestNumber` values follow the exact `TRF-{year}-{6-digit sequence}`
+ * shape `TransferRequestService.generateRequestNumber` produces — chosen
+ * to read as genuine output of that method, not an arbitrary seed-only key.
+ *
+ * `transitions` is ordered oldest-first by `hoursAgoOffset` (mirroring
+ * `SAMPLE_AUDIT_ENTRIES`/`PROJECT_STATUS_TRANSITION_CATALOGUE`'s convention)
+ * and is the SOLE source of truth for each fixture's final `status` and
+ * (where applicable) `decidedAt`/`decisionRemarks` — `seedTransferRequests`
+ * derives both from the last entry, so the created row and its permanent
+ * trail can never disagree about "where this request ended up."
+ */
+const TRANSFER_REQUEST_CATALOGUE: {
+  requestNumber: string;
+  employeeCode: string;
+  sourcePoolCode: string;
+  destinationPoolCode: string;
+  businessReason: string;
+  remarks?: string;
+  requestedAtHoursAgo: number;
+  effectiveDaysFromNow: number;
+  transitions: {
+    fromStatus: string;
+    toStatus: string;
+    hoursAgoOffset: number;
+    reason?: string;
+    isDecision: boolean;
+  }[];
+}[] = [
+  {
+    requestNumber: 'TRF-2026-000001',
+    employeeCode: 'EMP-1001',
+    sourcePoolCode: 'POOL-NORTH-ENG',
+    destinationPoolCode: 'POOL-SOUTH-ENG',
+    businessReason: 'Site-execution staffing gap on the South Zone programme requires an experienced Project Engineer.',
+    requestedAtHoursAgo: 18,
+    effectiveDaysFromNow: 45,
+    transitions: [],
+  },
+  {
+    requestNumber: 'TRF-2026-000002',
+    employeeCode: 'EMP-1002',
+    sourcePoolCode: 'POOL-NORTH-ENG',
+    destinationPoolCode: 'POOL-METRO-HOUSING',
+    businessReason: 'Metro Housing programme needs a Senior Project Manager for its upcoming execution phase.',
+    remarks: 'Coordinated with both ZIC heads ahead of submission.',
+    requestedAtHoursAgo: 96,
+    effectiveDaysFromNow: 30,
+    transitions: [
+      { fromStatus: 'DRAFT', toStatus: 'SUBMITTED', hoursAgoOffset: 84, reason: 'Business case finalised; submitting for review.', isDecision: false },
+      { fromStatus: 'SUBMITTED', toStatus: 'APPROVED', hoursAgoOffset: 30, reason: 'Staffing need confirmed by destination pool owner — approved.', isDecision: true },
+    ],
+  },
+  {
+    requestNumber: 'TRF-2026-000003',
+    employeeCode: 'EMP-1003',
+    sourcePoolCode: 'POOL-SOUTH-ENG',
+    destinationPoolCode: 'POOL-NORTH-ENG',
+    businessReason: 'North Zone requested additional site-supervision coverage for its Q3 execution ramp-up.',
+    requestedAtHoursAgo: 120,
+    effectiveDaysFromNow: 21,
+    transitions: [
+      { fromStatus: 'DRAFT', toStatus: 'SUBMITTED', hoursAgoOffset: 110, reason: 'Submitting for North Zone review.', isDecision: false },
+      { fromStatus: 'SUBMITTED', toStatus: 'REJECTED', hoursAgoOffset: 50, reason: 'South Zone cannot release this role before its own milestone freeze — request declined for this cycle.', isDecision: true },
+    ],
+  },
+  {
+    requestNumber: 'TRF-2026-000004',
+    employeeCode: 'EMP-1005',
+    sourcePoolCode: 'POOL-SOUTH-ENG',
+    destinationPoolCode: 'POOL-SHARED-SPECIALISTS',
+    businessReason: 'Proposed secondment into the Shared Specialist Pool to broaden cross-zone exposure.',
+    requestedAtHoursAgo: 70,
+    effectiveDaysFromNow: 60,
+    transitions: [
+      { fromStatus: 'DRAFT', toStatus: 'SUBMITTED', hoursAgoOffset: 65, reason: 'Submitting for consideration.', isDecision: false },
+      { fromStatus: 'SUBMITTED', toStatus: 'CANCELLED', hoursAgoOffset: 40, reason: 'Withdrawn by requester — the employee accepted a different internal opportunity.', isDecision: false },
+    ],
+  },
+];
+
 /** Upserts every entry in `SBG_CATALOGUE`, keyed on `code`. */
 async function seedSBGs(): Promise<Map<string, { id: string }>> {
   const sbgsByCode = new Map<string, { id: string }>();
@@ -1647,6 +1833,100 @@ async function seedProjectStatusTransitions(
   }
 }
 
+/**
+ * Creates every entry in `TRANSFER_REQUEST_CATALOGUE` — Phase 3.1's "Transfer
+ * Hub Foundation" sample data — together with its full `TransferStatusTransition`
+ * trail, attributed to the seeded dev Admin (the same `actor` shape `seedAuditLog`/
+ * `seedProjectStatusTransitions` use; in a real flow the requester and decider
+ * would usually differ, but the dev Admin is the only seeded actor with every
+ * `transfer.*` permission, so it stands in for both roles here exactly as it
+ * already does for `PROJECT_STATUS_TRANSITION_CATALOGUE`'s `actorUserId`/
+ * `actorUsername`).
+ *
+ * Count-guarded like `seedAllocations`/`seedProjectStatusTransitions` (keyless,
+ * append-preferring rows — re-running the seed must not duplicate them).
+ *
+ * Each fixture's final `status` and (where the last transition `isDecision`)
+ * `decidedByUserId`/`decidedByUsername`/`decidedAt`/`decisionRemarks` are
+ * derived from the LAST entry in its `transitions` array — never asserted
+ * independently — so the created `TransferRequest` row and its permanent
+ * `transfer_status_transitions` trail are guaranteed to agree on where the
+ * request ended up, mirroring the exact invariant `TransferRequestService.
+ * transition` maintains at runtime (one statement updates both).
+ */
+async function seedTransferRequests(
+  employeesByCode: Map<string, { id: string }>,
+  poolsByCode: Map<string, { id: string }>,
+  actor: { id: string; username: string },
+): Promise<void> {
+  const existingCount = await prisma.transferRequest.count();
+  if (existingCount > 0) {
+    console.log(`  ↳ Skipped: ${existingCount} transfer request${existingCount === 1 ? '' : 's'} already present (append-preferring — not re-seeding)`);
+    return;
+  }
+
+  for (const fixture of TRANSFER_REQUEST_CATALOGUE) {
+    const employee = employeesByCode.get(fixture.employeeCode);
+    if (!employee) {
+      throw new Error(`Employee '${fixture.employeeCode}' was not seeded — cannot create its TransferRequest.`);
+    }
+    const sourcePool = poolsByCode.get(fixture.sourcePoolCode);
+    if (!sourcePool) {
+      throw new Error(`EmployeePool '${fixture.sourcePoolCode}' was not seeded — cannot create TransferRequest against it.`);
+    }
+    const destinationPool = poolsByCode.get(fixture.destinationPoolCode);
+    if (!destinationPool) {
+      throw new Error(`EmployeePool '${fixture.destinationPoolCode}' was not seeded — cannot create TransferRequest against it.`);
+    }
+
+    const lastTransition = fixture.transitions[fixture.transitions.length - 1];
+    const finalStatus = lastTransition ? lastTransition.toStatus : 'DRAFT';
+    const decision = lastTransition?.isDecision
+      ? {
+          decidedByUserId: actor.id,
+          decidedByUsername: actor.username,
+          decidedAt: hoursAgo(lastTransition.hoursAgoOffset),
+          decisionRemarks: lastTransition.reason,
+        }
+      : {};
+
+    const transferRequest = await prisma.transferRequest.create({
+      data: {
+        requestNumber: fixture.requestNumber,
+        status: finalStatus,
+        businessReason: fixture.businessReason,
+        remarks: fixture.remarks,
+        requestedAt: hoursAgo(fixture.requestedAtHoursAgo),
+        effectiveTransferDate: daysFromNow(fixture.effectiveDaysFromNow),
+        requestedByUserId: actor.id,
+        requestedByUsername: actor.username,
+        employee: { connect: { id: employee.id } },
+        sourcePool: { connect: { id: sourcePool.id } },
+        destinationPool: { connect: { id: destinationPool.id } },
+        ...decision,
+      },
+    });
+
+    for (const transition of fixture.transitions) {
+      await prisma.transferStatusTransition.create({
+        data: {
+          transferRequestId: transferRequest.id,
+          fromStatus: transition.fromStatus,
+          toStatus: transition.toStatus,
+          actorUserId: actor.id,
+          actorUsername: actor.username,
+          reason: transition.reason,
+          transitionedAt: hoursAgo(transition.hoursAgoOffset),
+        },
+      });
+    }
+
+    console.log(
+      `  ✔ TransferRequest recorded: ${fixture.requestNumber} — ${fixture.employeeCode} ${fixture.sourcePoolCode} → ${fixture.destinationPoolCode} (status: ${finalStatus}, ${fixture.transitions.length} transition${fixture.transitions.length === 1 ? '' : 's'})`,
+    );
+  }
+}
+
 async function main(): Promise<void> {
   console.log('— PWIP seed: starting —');
 
@@ -1702,6 +1982,9 @@ async function main(): Promise<void> {
 
   console.log('Seeding Project & Financial Core: Project Status Transitions (the DRAFT → PENDING_APPROVAL example)...');
   await seedProjectStatusTransitions(projectsByCode, devAdmin);
+
+  console.log('Seeding Transfer Hub Foundation: Transfer Requests (every lifecycle path — DRAFT/APPROVED/REJECTED/CANCELLED)...');
+  await seedTransferRequests(employeesByCode, poolsByCode, devAdmin);
 
   console.log('— PWIP seed: complete —');
   console.log('');

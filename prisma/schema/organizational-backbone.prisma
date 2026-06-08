@@ -115,6 +115,16 @@ model EmployeePool {
 
   employees Employee[]
 
+  // Phase 3.1 — Transfer Hub: a pool is BOTH a valid transfer source and a
+  // valid transfer destination (the "where does this employee currently sit
+  // / where are they going" unit — see `TransferRequest`'s doc-comment for
+  // why `EmployeePool`, not `ZIC`, is the correct organizational-impact
+  // shape). Two distinctly-named inverse relations are required because both
+  // FKs target this same model — Prisma's disambiguation requirement for
+  // multiple relations between the same pair of models.
+  transferRequestsAsSource      TransferRequest[] @relation("TransferSourcePool")
+  transferRequestsAsDestination TransferRequest[] @relation("TransferDestinationPool")
+
   @@index([zicId])
   @@map("employee_pools")
 }
@@ -167,6 +177,10 @@ model Employee {
   grade   GradeMaster @relation(fields: [gradeId], references: [id], onDelete: Restrict)
 
   allocations Allocation[]
+
+  // Phase 3.1 — Transfer Hub: every transfer request is "about" exactly one
+  // employee — the subject being moved from `sourcePool` to `destinationPool`.
+  transferRequests TransferRequest[]
 
   @@index([poolId])
   @@index([gradeId])

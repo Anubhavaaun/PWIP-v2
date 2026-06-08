@@ -38,8 +38,13 @@ describe('WorkflowService', () => {
   // the source of truth every other test in this file walks.
   // ---------------------------------------------------------------------------
   describe('WORKFLOW_DEFINITIONS — the authoritative state-machine map', () => {
-    it('defines exactly the three entity types the Phase 2.3 brief names', () => {
-      expect(Object.keys(WORKFLOW_DEFINITIONS).sort()).toEqual(['Project', 'ProjectFinancial', 'ProjectMilestone']);
+    it('defines exactly the four entity types this engine drives (the Phase 2.3 brief’s three, plus Phase 3.1’s TransferRequest)', () => {
+      expect(Object.keys(WORKFLOW_DEFINITIONS).sort()).toEqual([
+        'Project',
+        'ProjectFinancial',
+        'ProjectMilestone',
+        'TransferRequest',
+      ]);
     });
 
     it('Project: matches the brief’s six-state machine verbatim', () => {
@@ -71,6 +76,16 @@ describe('WorkflowService', () => {
         CANCELLED: [],
       });
     });
+
+    it('TransferRequest: matches the approved Phase 3.1 design review’s five-state machine verbatim', () => {
+      expect(WORKFLOW_DEFINITIONS.TransferRequest).toEqual({
+        DRAFT: ['SUBMITTED', 'CANCELLED'],
+        SUBMITTED: ['APPROVED', 'REJECTED', 'CANCELLED'],
+        APPROVED: [],
+        REJECTED: [],
+        CANCELLED: [],
+      });
+    });
   });
 
   // ---------------------------------------------------------------------------
@@ -93,6 +108,11 @@ describe('WorkflowService', () => {
       ['ProjectMilestone', 'DELAYED', ['IN_PROGRESS', 'COMPLETED', 'CANCELLED']],
       ['ProjectMilestone', 'COMPLETED', []],
       ['ProjectMilestone', 'CANCELLED', []],
+      ['TransferRequest', 'DRAFT', ['SUBMITTED', 'CANCELLED']],
+      ['TransferRequest', 'SUBMITTED', ['APPROVED', 'REJECTED', 'CANCELLED']],
+      ['TransferRequest', 'APPROVED', []],
+      ['TransferRequest', 'REJECTED', []],
+      ['TransferRequest', 'CANCELLED', []],
     ];
 
     it.each(cases)('%s in %s → returns %p', (entityType, currentState, expected) => {
@@ -138,6 +158,11 @@ describe('WorkflowService', () => {
       ['ProjectMilestone', 'DELAYED', 'IN_PROGRESS'],
       ['ProjectMilestone', 'DELAYED', 'COMPLETED'],
       ['ProjectMilestone', 'DELAYED', 'CANCELLED'],
+      ['TransferRequest', 'DRAFT', 'SUBMITTED'],
+      ['TransferRequest', 'DRAFT', 'CANCELLED'],
+      ['TransferRequest', 'SUBMITTED', 'APPROVED'],
+      ['TransferRequest', 'SUBMITTED', 'REJECTED'],
+      ['TransferRequest', 'SUBMITTED', 'CANCELLED'],
     ];
 
     it.each(validEdges)('%s: %s → %s does not throw', (entityType, fromState, toState) => {
@@ -171,6 +196,15 @@ describe('WorkflowService', () => {
 
     it('rejects an entirely make-believe target state', () => {
       expect(() => service.validateTransition('Project', 'DRAFT', 'BOGUS')).toThrow(ConflictException);
+    });
+
+    it('TransferRequest: rejects a re-open attempt — REJECTED → DRAFT — a deliberately omitted edge per the approved Phase 3.1 design review', () => {
+      expect(() => service.validateTransition('TransferRequest', 'REJECTED', 'DRAFT')).toThrow(ConflictException);
+    });
+
+    it('TransferRequest: rejects moves out of every terminal state', () => {
+      expect(() => service.validateTransition('TransferRequest', 'APPROVED', 'SUBMITTED')).toThrow(ConflictException);
+      expect(() => service.validateTransition('TransferRequest', 'CANCELLED', 'DRAFT')).toThrow(ConflictException);
     });
 
     it('the 409 body names current state, requested state, AND allowed states — per §9', () => {

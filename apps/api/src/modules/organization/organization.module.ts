@@ -39,14 +39,19 @@ import { ProjectMilestoneController } from './project-milestone/project-mileston
 import { ProjectMilestoneRepository } from './project-milestone/project-milestone.repository';
 import { ProjectMilestoneService } from './project-milestone/project-milestone.service';
 
+import { TransferRequestController } from './transfer-request/transfer-request.controller';
+import { TransferRequestRepository } from './transfer-request/transfer-request.repository';
+import { TransferRequestService } from './transfer-request/transfer-request.service';
+
 /**
  * OrganizationModule
  * =============================================================================
  * Wires together every Phase 1.2 "Organization Backbone Services" entity —
  * SBG, ZIC, EmployeePool, GradeMaster, Employee, Project, Allocation — PLUS
  * the Phase 2.2 "Project & Financial Core: Backend Services & API" entities —
- * ProjectFinancial, ProjectMilestone — each as its own Repository → Service →
- * Controller triad (see every entity's own files for the conventions this
+ * ProjectFinancial, ProjectMilestone — PLUS the Phase 3.1 "Transfer Hub
+ * Foundation" entity, TransferRequest — each as its own Repository → Service
+ * → Controller triad (see every entity's own files for the conventions this
  * module simply assembles).
  *
  * Cross-entity wiring: several services depend on a SIBLING entity's
@@ -59,6 +64,12 @@ import { ProjectMilestoneService } from './project-milestone/project-milestone.s
  *   - AllocationService     → EmployeeRepository, ProjectRepository (employeeId, projectId)
  *   - ProjectFinancialService → ProjectRepository      (projectId, 1:1)
  *   - ProjectMilestoneService → ProjectRepository      (projectId)
+ *   - TransferRequestService  → EmployeeRepository, EmployeePoolRepository
+ *                               (employeeId, sourcePoolId, destinationPoolId —
+ *                               the SAME "inject a sibling's repository for an
+ *                               existence/eligibility pre-check" shape
+ *                               `AllocationService` established, applied to a
+ *                               THIRD entity (`EmployeePool`) for the first time)
  * Declaring every repository as a provider of this single module — rather
  * than splitting into nine sub-modules with cross-imports/exports — is what
  * makes that wiring trivial: Nest's DI container resolves every dependency
@@ -104,6 +115,7 @@ import { ProjectMilestoneService } from './project-milestone/project-milestone.s
     AllocationController,
     ProjectFinancialController,
     ProjectMilestoneController,
+    TransferRequestController,
   ],
   providers: [
     SbgRepository,
@@ -124,6 +136,8 @@ import { ProjectMilestoneService } from './project-milestone/project-milestone.s
     ProjectFinancialService,
     ProjectMilestoneRepository,
     ProjectMilestoneService,
+    TransferRequestRepository,
+    TransferRequestService,
   ],
   /**
    * Phase 2.4 addition — `ProjectRepository`/`ProjectMilestoneRepository`

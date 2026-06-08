@@ -1,13 +1,171 @@
 // =============================================================================
 // PWIP — Domain: Transfer & Recommendation
 // =============================================================================
-// PLACEHOLDER FILE — structural foundation only.
+// Phase 3.1 — Transfer Hub Foundation.
 //
-// Scope (per frozen PWIP database architecture): the Transfer Hub's
-// recommendation engine entities — transfer proposals, matching logic
-// records, approval workflows, and the recommendation history that links
-// Resource Gap Engine outputs to actionable workforce moves.
+// Houses the first complete employee-transfer domain: `TransferRequest` (the
+// request/review/approval record) and `TransferStatusTransition` (its
+// permanent lifecycle-history governance trail, structurally mirroring
+// `ProjectStatusTransition` in `project-financial-core.prisma`). Together
+// these support: requesting a transfer, reviewing it, approving/rejecting it,
+// tracking its lifecycle history, capturing its business reason, and
+// recording its source/destination organizational units — exactly the Phase
+// 3.1 brief's objective, no more.
 //
-// Domain models will be added during the relevant implementation phase.
-// No tables are defined in this placeholder.
+// Explicitly OUT OF SCOPE here (per the approved Phase 3.1 design review):
+// the future Resource Gap Engine / Workforce Balancing / Capacity Planning /
+// Transfer Analytics domains, AND the actual execution of an approved
+// transfer (i.e. mutating `Employee.poolId`). An `APPROVED` `TransferRequest`
+// represents approved INTENT only — "workforce movement records that
+// describe how people are deployed across projects over time" (this file's
+// sibling placeholder `workforce-deployment.prisma`'s own header) remains a
+// future phase's job to design and populate. This phase's scope ends at:
+// Transfer Request → Review → Approval/Rejection → Audit Trail → Lifecycle
+// History — verbatim, per the brief.
 // =============================================================================
+
+/// TransferRequest
+/// =============================================================================
+/// The request/review/approval record at the center of the Transfer Hub —
+/// "Build the first complete employee transfer domain" (Phase 3.1 brief).
+///
+/// SHAPE — mirrors every first-class workflow entity in this codebase
+/// (`Project`/`ProjectFinancial`/`ProjectMilestone`): `id String @id @default
+/// (uuid())`, a unique natural key (`requestNumber`), uniform `createdAt`/
+/// `updatedAt`, `onDelete: Restrict` on every FK, and — critically — a
+/// free-form `String status` rather than a Prisma enum (the codebase-wide
+/// "workflow-shaped vocabularies live in `WorkflowService.WORKFLOW_DEFINITIONS`,
+/// not the schema" convention `Project.status`/`ProjectFinancial.status`/
+/// `ProjectMilestone.status` all follow — extending the vocabulary later is a
+/// one-line, no-migration change).
+///
+/// `requestNumber` — DELIBERATELY server-generated (e.g. `TRF-2026-000123`),
+/// a conscious departure from `Project.code`/`EmployeePool.code`'s
+/// caller-supplied-natural-key precedent. Those are human-chosen mnemonics
+/// for MASTER data; this is a TRANSACTIONAL document number, where
+/// system-assigned uniqueness/sequencing is the correct, conventional shape
+/// (and avoids forcing every requester to invent a collision-free identifier).
+/// `TransferRequestService.create` computes it before calling
+/// `TransferRequestRepository.create` — no new DB sequence object required,
+/// the `@unique` constraint remains the backstop it always is elsewhere.
+///
+/// `employeeId` — the ONE employee this request is "about": the subject being
+/// moved. `sourcePoolId`/`destinationPoolId` — both `EmployeePool`, per the
+/// approved Organizational Impact recommendation: `Employee.poolId` is the
+/// ONLY organizational-placement FK an employee carries (no direct `zicId`),
+/// so "where do they sit / where are they going" is necessarily a pool-level
+/// fact. `EmployeePool.zicId`'s nullability already makes pool-to-pool
+/// transfer a STRICT SUPERSET of ZIC-to-ZIC transfer (cross-ZIC moves are
+/// simply pool-to-pool moves where `sourcePool.zicId !== destinationPool.zicId`
+/// — derivable via `pool.zic` with no extra columns); modeling destination as
+/// `ZIC` directly would create a unit-of-measure mismatch with `Employee.
+/// poolId` and leave "which pool does it actually land in" unanswered by the
+/// record meant to answer exactly that. Two distinctly-named relations
+/// (`"TransferSourcePool"`/`"TransferDestinationPool"`) are required because
+/// both FKs target `EmployeePool` — Prisma's standard disambiguation for
+/// multiple relations between the same model pair.
+///
+/// `requestedByUserId`/`requestedByUsername` and `decidedByUserId`/
+/// `decidedByUsername` — the `actorUserId`/`actorUsername` PAIRING convention
+/// `ProjectStatusTransition` established: actor identity captured TOGETHER,
+/// frozen at write-time, deliberately independent of `User.id`'s mutability
+/// (no FK to `User` — this codebase never FKs actor/audit fields to `User`,
+/// it stores plain id+username pairs so a permanent record never silently
+/// rewrites itself if the actor is later renamed/deactivated).
+///
+/// `decidedByUserId`/`decidedByUsername`/`decidedAt` — named for the DECISION
+/// (covers both `APPROVED` and `REJECTED` outcomes), NOT "approved" — per the
+/// approved design review's mandatory rename: "Both APPROVED and REJECTED are
+/// decision outcomes. Approval-specific naming becomes semantically incorrect
+/// when a request is rejected." All three are nullable — `null` until the
+/// request reaches a terminal SUBMITTED-branch outcome.
+///
+/// `effectiveTransferDate` — the mandatory addition from the approved design
+/// review: "Approval and employee movement are separate business events. A
+/// transfer may be approved today but become effective weeks later." Nullable
+/// — set at request time (the requester's INTENDED effective date) and
+/// readable by future Resource Gap / Workforce Planning / Capacity Planning /
+/// Deployment modules for forecasting, without requiring a future schema
+/// migration to retrofit it. Recording it here does NOT mean this phase
+/// EXECUTES anything on that date — see this file's header re: scope.
+///
+/// `businessReason` — required; the field that makes a transfer explainable.
+/// `remarks` — optional, the REQUESTER's free-form note (captured at
+/// request/submission time). `decisionRemarks` — optional, the DECIDER's note
+/// (captured at approval/rejection time) — a deliberately separate field from
+/// `remarks` so requester-context and approver-comment never overwrite each
+/// other; together they answer the approved design review's "should approvals
+/// capture comments?" with "yes, in their own column."
+///
+/// `requestedAt` — "when the requester intends the transfer to take effect
+/// from a process standpoint" (distinct from `createdAt`, the row's literal
+/// insert timestamp — the same `requestedAt`-vs-`createdAt` distinction the
+/// brief's own minimum-fields list named).
+model TransferRequest {
+  id            String @id @default(uuid())
+  requestNumber String @unique
+  status        String
+
+  businessReason  String
+  remarks         String?
+  decisionRemarks String?
+
+  requestedAt           DateTime
+  effectiveTransferDate DateTime?
+  decidedAt             DateTime?
+
+  requestedByUserId   String
+  requestedByUsername String
+  decidedByUserId     String?
+  decidedByUsername   String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  sourcePoolId String
+  sourcePool   EmployeePool @relation("TransferSourcePool", fields: [sourcePoolId], references: [id], onDelete: Restrict)
+
+  destinationPoolId String
+  destinationPool   EmployeePool @relation("TransferDestinationPool", fields: [destinationPoolId], references: [id], onDelete: Restrict)
+
+  statusTransitions TransferStatusTransition[]
+
+  @@index([employeeId])
+  @@index([sourcePoolId])
+  @@index([destinationPoolId])
+  @@index([status])
+  @@map("transfer_requests")
+}
+
+/// TransferStatusTransition
+/// =============================================================================
+/// The permanent, append-only lifecycle-history governance trail for
+/// `TransferRequest` — a STRUCTURAL MIRROR of `ProjectStatusTransition`
+/// (`project-financial-core.prisma`), field-for-field: `fromStatus`/
+/// `toStatus`/`actorUserId`/`actorUsername`/`reason`/`transitionedAt`, the
+/// same `[entityId, transitionedAt]` + `[actorUserId]` index shape (per-entity
+/// chronological reads; per-actor cross-entity audit sweeps), and the same
+/// `onDelete: Restrict` FK posture. Populated exclusively by
+/// `TransferRequestService.transition(...)`, immediately after
+/// `WorkflowService.executeTransition(...)` validates and persists the move
+/// — the EXACT sequence `ProjectService.transition` established. Zero
+/// invented shape; pure pattern reuse, per Architectural Rule 1.
+model TransferStatusTransition {
+  id             String   @id @default(uuid())
+  fromStatus     String
+  toStatus       String
+  actorUserId    String
+  actorUsername  String
+  reason         String?
+  transitionedAt DateTime @default(now())
+
+  transferRequestId String
+  transferRequest   TransferRequest @relation(fields: [transferRequestId], references: [id], onDelete: Restrict)
+
+  @@index([transferRequestId, transitionedAt])
+  @@index([actorUserId])
+  @@map("transfer_status_transitions")
+}
