@@ -8,6 +8,11 @@ import { ExecutiveAlertsPage } from './executive-intelligence/executive-alerts-p
 import { ExecutiveDashboardPage } from './executive-intelligence/executive-dashboard-page';
 import { OrganizationHealthPage } from './executive-intelligence/organization-health-page';
 import { PlanningOutlookPage } from './executive-intelligence/planning-outlook-page';
+import { ExecutiveReportsDashboardPage } from './executive-reporting/executive-reports-dashboard-page';
+import { ExecutiveSummaryReportPage } from './executive-reporting/executive-summary-report-page';
+import { PortfolioReportPage } from './executive-reporting/portfolio-report-page';
+import { TransferReportPage } from './executive-reporting/transfer-report-page';
+import { WorkforceReportPage } from './executive-reporting/workforce-report-page';
 import { AppShell } from './layout/app-shell';
 import { EmployeeUtilizationPage } from './organization/employee-utilization-page';
 import { OrganizationTreePage } from './organization/organization-tree-page';
@@ -153,6 +158,27 @@ import { TransferSourceDestinationPage } from './transfer-intelligence/transfer-
  *    dashboards gains no new visibility from seeing X composed into one"
  *    posture `ExecutiveIntelligenceController`'s header documents at length,
  *    restated here one composition layer further out still.
+ *
+ *  - **Executive Reporting & Export Center** (`/executive-reporting`,
+ *    `/executive-reporting/executive-summary`, `/executive-reporting/
+ *    workforce`, `/executive-reporting/transfers`, `/executive-reporting/
+ *    portfolio`, Phase 5.2): five flat, ORGANIZATION-WIDE routes — a
+ *    SECOND-ORDER composition layer that converts Executive Intelligence's
+ *    (and its four source engines') already-computed outputs into four
+ *    reusable, export-ready management reports (Executive Summary, Workforce,
+ *    Transfer, Portfolio), each wrapped in one shared envelope carrying
+ *    `reportType`/`generatedAt` — "exporting to JSON" is simply persisting
+ *    that response body; no separate `/export` route or `?format=` parameter
+ *    exists (see `ExecutiveReportEnvelope`'s header for the full "the
+ *    contract is already shaped for PDF/Excel" rationale). Never re-derives a
+ *    single figure any sibling engine has already computed (see
+ *    `ExecutiveReportingService`'s header for the full "report, don't
+ *    recompute" posture). Each wrapped in the SAME `<RequirePermission
+ *    permission="organization-query.read">` — the identical "a caller who can
+ *    already see X across several separate dashboards gains no new visibility
+ *    from seeing X assembled into one exportable document" posture
+ *    `ExecutiveIntelligenceController`'s header documents at length, restated
+ *    here one composition layer further out again.
  *
  *  - A trailing wildcard redirects anything unmatched back to `/` — inside
  *    the shell, `<ProtectedRoute>` takes over from there for signed-out
@@ -352,6 +378,47 @@ export function App() {
           element={
             <RequirePermission permission="organization-query.read">
               <PlanningOutlookPage />
+            </RequirePermission>
+          }
+        />
+
+        <Route
+          path="/executive-reporting"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <ExecutiveReportsDashboardPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/executive-reporting/executive-summary"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <ExecutiveSummaryReportPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/executive-reporting/workforce"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <WorkforceReportPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/executive-reporting/transfers"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <TransferReportPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/executive-reporting/portfolio"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <PortfolioReportPage />
             </RequirePermission>
           }
         />

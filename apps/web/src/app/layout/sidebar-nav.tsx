@@ -140,6 +140,14 @@ const EXECUTIVE_INTELLIGENCE_ITEMS: NavItem[] = [
   { to: '/executive-intelligence/planning-outlook', label: 'Planning Outlook' },
 ];
 
+const EXECUTIVE_REPORTING_ITEMS: NavItem[] = [
+  { to: '/executive-reporting', label: 'Dashboard', end: true },
+  { to: '/executive-reporting/executive-summary', label: 'Executive Summary' },
+  { to: '/executive-reporting/workforce', label: 'Workforce Report' },
+  { to: '/executive-reporting/transfers', label: 'Transfer Report' },
+  { to: '/executive-reporting/portfolio', label: 'Portfolio Report' },
+];
+
 function renderItem(item: NavItem) {
   return (
     <li key={item.to} className="sidebar-nav__item">
@@ -193,6 +201,13 @@ export function SidebarNav() {
         <div className="sidebar-nav__section">
           <span className="sidebar-nav__heading">Executive Intelligence</span>
           <ul className="sidebar-nav__group">{EXECUTIVE_INTELLIGENCE_ITEMS.map(renderItem)}</ul>
+        </div>
+      </Can>
+
+      <Can permission="organization-query.read">
+        <div className="sidebar-nav__section">
+          <span className="sidebar-nav__heading">Executive Reporting</span>
+          <ul className="sidebar-nav__group">{EXECUTIVE_REPORTING_ITEMS.map(renderItem)}</ul>
         </div>
       </Can>
     </nav>

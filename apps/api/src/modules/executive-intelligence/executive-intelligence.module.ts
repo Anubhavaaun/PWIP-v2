@@ -95,11 +95,24 @@ import { ExecutiveIntelligenceService } from './executive-intelligence.service';
  * over a fresh-computed-on-each-call aggregation that persists nowhere — the
  * spec's own "Read-only. Composition, not a new analytics engine" framing,
  * restated structurally rather than merely in prose.
+ * === `exports: [ExecutiveIntelligenceService]` — added for Phase 5.2 ===
+ * Phase 5.2 "Executive Reporting & Export Center" composes a further layer —
+ * `ExecutiveReportingService` — directly over THIS service's `getSummary`/
+ * `getAlerts` outputs (its Executive Summary Report's `organizationOverview`/
+ * `workforceHealth`/`transferPerformance`/`criticalAlerts` slices, and its
+ * Portfolio Report's `executiveAlerts`, are verbatim carries from here — see
+ * that service's header for the full chain). Exporting the service is the
+ * SAME zero-cost addition `OrganizationQueryModule`/`TransferIntelligenceQuery
+ * Module`/`ResourcePlanningModule` each made, for the identical reason, one
+ * phase earlier — a service that already composes cleanly over its siblings is
+ * `Injectable()` and stateless; the only thing standing between it and a new
+ * consumer is whether its module chose to `export` it. Now it does.
  * =============================================================================
  */
 @Module({
   imports: [AuthModule, OrganizationQueryModule, TransferIntelligenceQueryModule, ResourceGapModule, ResourcePlanningModule],
   controllers: [ExecutiveIntelligenceController],
   providers: [ExecutiveIntelligenceService],
+  exports: [ExecutiveIntelligenceService],
 })
 export class ExecutiveIntelligenceModule {}
