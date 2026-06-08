@@ -1,0 +1,51 @@
+.command-alert-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius-lg, 0.875rem);
+  border: 1px solid var(--command-color-border, #dfe3ee);
+  border-left-width: 3px;
+  background: var(--command-color-surface, #fff);
+  box-shadow: var(--shadow-xs, 0 1px 2px rgba(20, 29, 64, 0.05));
+}
+
+.command-alert-card--info {
+  border-left-color: var(--command-color-info-text, #2d5aad);
+}
+
+.command-alert-card--warning {
+  border-left-color: var(--command-color-warning-text, #97670e);
+}
+
+.command-alert-card--critical {
+  border-left-color: var(--command-color-danger-text, #b3261e);
+}
+
+.command-alert-card__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.command-alert-card__title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--command-color-text, #1c2333);
+}
+
+.command-alert-card__description {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--command-color-muted, #667085);
+}
+
+.command-alert-card__meta {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--command-color-muted, #8a96a3);
+}

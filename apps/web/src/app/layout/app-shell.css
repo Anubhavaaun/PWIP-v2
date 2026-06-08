@@ -15,7 +15,7 @@
 
 .app-shell__sidebar {
   flex: 0 0 16rem;
-  border-right: 1px solid var(--shell-color-border, #d8dee6);
+  border-right: 1px solid var(--shell-color-border, #dfe3ee);
   background: var(--shell-color-surface, #ffffff);
   overflow-y: auto;
 }
@@ -23,7 +23,13 @@
 .app-shell__content {
   flex: 1;
   min-width: 0;
-  padding: 1.5rem;
+  padding: 1.75rem 2rem 2.5rem;
+}
+
+@media (max-width: 48rem) {
+  .app-shell__content {
+    padding: 1.25rem 1.125rem 2rem;
+  }
 }
 
 .app-shell__scrim {

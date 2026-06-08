@@ -14,7 +14,7 @@
 .ti-page {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: var(--space-lg, 1.5rem);
   max-width: 76rem;
 }
 
@@ -27,7 +27,8 @@
 .ti-page__title {
   margin: 0;
   font-size: 1.625rem;
-  font-weight: 700;
+  font-weight: 800;
+  letter-spacing: -0.01em;
   color: var(--command-color-text, #1f2933);
 }
 
@@ -74,10 +75,17 @@
   flex-direction: column;
   gap: 0.875rem;
   padding: 1.375rem 1.5rem;
-  border-radius: 0.875rem;
+  border-radius: var(--radius-lg, 0.875rem);
   border: 1px solid var(--command-color-border, #d8dee6);
   background: var(--command-color-surface, #fff);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  box-shadow: var(--shadow-xs, 0 1px 2px rgba(15, 23, 42, 0.04));
+  transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
+}
+
+.ti-card:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md, 0 8px 24px rgba(20, 29, 64, 0.08));
+  border-color: var(--command-color-accent, #4458e6);
 }
 
 .ti-card__header {
@@ -151,7 +159,8 @@
   position: absolute;
   inset: 0 auto 0 0;
   border-radius: 9999px;
-  background: var(--command-color-accent, #2f6fed);
+  background: var(--gradient-hero, var(--command-color-accent, #2f6fed));
+  transition: inset 200ms ease;
 }
 
 /* --- Fact grid — (label, value) pairs inside pool / aggregate cards --- */
@@ -202,9 +211,15 @@
   gap: 1rem;
   flex-wrap: wrap;
   padding: 0.875rem 1rem;
-  border-radius: 0.625rem;
+  border-radius: var(--radius-md, 0.625rem);
   background: var(--command-color-neutral-bg, #f7f9fb);
   border: 1px solid var(--command-color-border, #e3e8ee);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.ti-pool:hover {
+  border-color: var(--command-color-accent, #4458e6);
+  background: var(--command-color-surface-hover, #eef1f8);
 }
 
 .ti-pool__identity {
@@ -254,27 +269,30 @@
 .ti-lookup__input {
   flex: 1 1 auto;
   padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-sm, 0.5rem);
   border: 1px solid var(--command-color-border, #d8dee6);
   font-size: 0.9375rem;
   color: var(--command-color-text, #1f2933);
   background: var(--command-color-surface, #fff);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
 .ti-lookup__input:focus-visible {
-  outline: 2px solid var(--command-color-accent, #2f6fed);
-  outline-offset: 1px;
+  outline: none;
+  border-color: var(--command-color-accent, #4458e6);
+  box-shadow: 0 0 0 3px rgba(68, 88, 230, 0.14);
 }
 
 .ti-lookup__button {
   padding: 0.5rem 1.125rem;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-sm, 0.5rem);
   border: 1px solid var(--command-color-accent, #2f6fed);
   background: var(--command-color-accent, #2f6fed);
   color: #fff;
   font-size: 0.9375rem;
   font-weight: 600;
   cursor: pointer;
+  transition: filter 120ms ease, transform 120ms ease;
 }
 
 .ti-lookup__button:hover,
@@ -368,4 +386,21 @@
 .ti-cell-meta {
   font-size: 0.75rem;
   color: var(--command-color-muted, #8a96a3);
+}
+
+/* --- Responsive — narrower viewports get tighter card padding, single-column grids, and a stacked lookup row --- */
+
+@media (max-width: 40rem) {
+  .ti-card,
+  .ti-pool {
+    padding: 1rem 1.125rem;
+  }
+
+  .ti-card-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ti-lookup__row {
+    flex-direction: column;
+  }
 }

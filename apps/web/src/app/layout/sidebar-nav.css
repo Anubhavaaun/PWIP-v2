@@ -1,21 +1,38 @@
+/*
+ * SidebarNav — Phase 5.3 "UI/UX Modernization" styling pass.
+ *
+ * Same structure, same `<Can>`-gated section groups, same `NavLink` active-
+ * state mechanism this component's header documents — only the VISUAL
+ * language changes: a clearer rhythm between sections (a hairline divider
+ * instead of relying on gap alone), a pill-shaped active state with a
+ * leading accent bar (the same "redundant encoding — color AND shape/
+ * position" instinct `<HealthIndicator>` applies, so "where am I" reads even
+ * for a reviewer who can't rely on the active color alone), and a touch more
+ * breathing room per item — the "Modernize... active navigation states,
+ * section grouping" the spec calls for, achieved with zero changes to the
+ * component's markup or behavior.
+ */
+
 .sidebar-nav {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
-  padding: 1rem 0.75rem;
+  gap: 1.5rem;
+  padding: 1.25rem 0.875rem 1.5rem;
 }
 
 .sidebar-nav__section {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--shell-color-border-subtle, #ebeef6);
 }
 
 .sidebar-nav__heading {
-  padding: 0 0.75rem;
+  padding: 0 0.875rem;
   font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  font-weight: 800;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--shell-color-muted, #8a96a3);
 }
@@ -34,26 +51,49 @@
 }
 
 .sidebar-nav__link {
+  position: relative;
   display: block;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.375rem;
+  padding: 0.5625rem 0.875rem 0.5625rem 1rem;
+  border-radius: var(--radius-md, 0.625rem);
   font-size: 0.875rem;
   font-weight: 500;
-  color: var(--shell-color-text, #1f2933);
+  color: var(--shell-color-text, #1c2333);
   text-decoration: none;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.sidebar-nav__link::before {
+  content: '';
+  position: absolute;
+  top: 0.375rem;
+  bottom: 0.375rem;
+  left: 0;
+  width: 0.1875rem;
+  border-radius: 9999px;
+  background: transparent;
+  transition: background-color 120ms ease;
 }
 
 .sidebar-nav__link:hover {
-  background: var(--shell-color-surface-hover, #eef1f5);
+  background: var(--shell-color-surface-hover, #eef1f8);
 }
 
 .sidebar-nav__link:focus-visible {
-  outline: 2px solid var(--shell-color-focus, #2f6fed);
+  outline: 2px solid var(--shell-color-focus, #4458e6);
   outline-offset: 2px;
 }
 
 .sidebar-nav__link--active {
-  background: var(--shell-color-active-bg, #e3ecfd);
-  color: var(--shell-color-active-text, #1d4fbf);
-  font-weight: 600;
+  background: var(--shell-color-active-bg, #e7eafd);
+  color: var(--shell-color-active-text, #2f3fc9);
+  font-weight: 700;
+}
+
+.sidebar-nav__link--active::before {
+  background: var(--shell-color-active-text, #2f3fc9);
+}
+
+.sidebar-nav__link--active:hover {
+  background: var(--shell-color-active-bg-hover, #d8defb);
+  color: var(--shell-color-active-text-hover, #242f9e);
 }

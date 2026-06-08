@@ -1,1 +1,147 @@
 /* You can add global styles to this file, and also import other style files */
+
+/*
+ * PWIP Design Tokens — Phase 5.3 "UI/UX Modernization & Product Polish"
+ * =============================================================================
+ * Every component in this codebase — `@pwip/command-components`'s shared
+ * primitives AND every module's own `*-page.css` — already references a
+ * `--command-color-*`/`--shell-color-*` custom property with a hard-coded
+ * fallback (e.g. `var(--command-color-accent, #2f6fed)`). No one ever defined
+ * those properties at `:root`, so every surface in the product has been
+ * rendering its fallback value verbatim — functionally a theme, but one that
+ * could never be tuned in one place.
+ *
+ * This file IS that one place. Defining the custom properties here overrides
+ * every fallback across the entire app — every card, badge, table, nav link,
+ * and state — with a single, deliberately refined palette, with ZERO changes
+ * to any component or page. This is the highest-leverage move available for
+ * an "executive-grade visual polish" pass: one file, total reach, no risk of
+ * drifting one surface from another (they were always *meant* to read as one
+ * design language; now they actually share its source of truth).
+ *
+ * The palette itself shifts the product from "default enterprise blue" toward
+ * a calmer, deeper, more editorial register — closer to Linear/Notion/Power BI
+ * than a raw admin panel — while preserving every tone's documented MEANING
+ * (`positive`/`warning`/`danger`/`info`/`neutral` keep their semantics; only
+ * their hues are refined for contrast and warmth). `--shell-*` (the app frame:
+ * canvas, sidebar, header) and `--command-*` (cards/badges/tables rendered
+ * inside it) intentionally share most values — they are the SAME surface
+ * language, just named for the two layers that consume them (see
+ * `app-shell.css`/`sidebar-nav.css` vs. `summary-card.css`/`status-badge.css`
+ * for the existing split this restates).
+ *
+ * New, additive tokens (`--shadow-*`, `--radius-*`, `--space-*`) give the
+ * Phase 5.3 design-system components (KPI Card, Insight Card, Alert Card,
+ * Health Indicator, Trend Badge — see `@pwip/command-components`) and the
+ * redesigned Dashboard a single elevation/spacing/radius vocabulary to draw
+ * from, rather than each inventing its own `box-shadow`/`border-radius`
+ * one-offs (the same "shape the generic, vary the specific" instinct the
+ * service layer and `<DataTable>` both already apply, generalized to tokens).
+ * =============================================================================
+ */
+
+:root {
+  /* --- Core surfaces & text — the shell's canvas and every card's home --- */
+  --shell-color-canvas: #f6f7fb;
+  --shell-color-surface: #ffffff;
+  --shell-color-surface-hover: #eef1f8;
+  --shell-color-surface-muted: #f3f5fa;
+  --shell-color-border: #dfe3ee;
+  --shell-color-border-subtle: #ebeef6;
+  --shell-color-text: #1c2333;
+  --shell-color-muted: #667085;
+
+  --command-color-surface: #ffffff;
+  --command-color-surface-hover: #eef1f8;
+  --command-color-surface-muted: #f3f5fa;
+  --command-color-border: #dfe3ee;
+  --command-color-border-subtle: #ebeef6;
+  --command-color-text: #1c2333;
+  --command-color-muted: #667085;
+
+  /* --- Accent / focus / active — a deeper, slightly violet-leaning blue --- */
+  --shell-color-accent: #4458e6;
+  --shell-color-focus: #4458e6;
+  --shell-color-active-bg: #e7eafd;
+  --shell-color-active-bg-hover: #d8defb;
+  --shell-color-active-text: #2f3fc9;
+  --shell-color-active-text-hover: #242f9e;
+
+  --command-color-accent: #4458e6;
+
+  /* --- Semantic tones — same five-way vocabulary, refined hues --- */
+  --command-color-neutral-bg: #eef0f5;
+  --command-color-neutral-border: #dde1ea;
+  --command-color-neutral-text: #4b5469;
+
+  --command-color-positive-bg: #e3f6ec;
+  --command-color-positive-border: #bce6d2;
+  --command-color-positive-text: #1c8050;
+
+  --command-color-warning-bg: #fdf2e0;
+  --command-color-warning-border: #f4ddae;
+  --command-color-warning-text: #97670e;
+
+  --command-color-danger-bg: #fdedef;
+  --command-color-danger-border: #f5c6cd;
+  --command-color-danger-text: #b3261e;
+
+  --command-color-info-bg: #e9f0fd;
+  --command-color-info-border: #c6d7f8;
+  --command-color-info-text: #2d5aad;
+
+  /* --- Elevation — a single shadow scale every card/menu/popover draws from --- */
+  --shadow-xs: 0 1px 2px rgba(20, 29, 64, 0.05);
+  --shadow-sm: 0 1px 3px rgba(20, 29, 64, 0.07), 0 1px 2px rgba(20, 29, 64, 0.05);
+  --shadow-md: 0 6px 16px rgba(20, 29, 64, 0.08), 0 2px 4px rgba(20, 29, 64, 0.04);
+  --shadow-lg: 0 16px 40px rgba(20, 29, 64, 0.12), 0 4px 12px rgba(20, 29, 64, 0.06);
+
+  /* --- Radii — a single rounding scale (small chrome → cards → hero panels) --- */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.25rem;
+
+  /* --- Spacing rhythm — the "generous, consistent spacing" the brief calls for --- */
+  --space-xs: 0.375rem;
+  --space-sm: 0.625rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2.25rem;
+
+  /* --- Gradients — the hero/KPI surfaces' subtle depth, never used for text --- */
+  --gradient-hero: linear-gradient(135deg, #4458e6 0%, #6f5ce6 52%, #8a4fd1 100%);
+  --gradient-card-accent: linear-gradient(180deg, rgba(68, 88, 230, 0.08) 0%, rgba(68, 88, 230, 0) 70%);
+}
+
+/*
+ * Baseline — a quiet, deliberate reset so every page (which already brings its
+ * own layout/spacing) starts from the same font stack and antialiasing rather
+ * than the browser's default serif/Times fallback. Nothing here overrides any
+ * page or component's own rules; it only fills in what NONE of them set.
+ */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  font-family:
+    'Inter',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    Helvetica,
+    Arial,
+    sans-serif,
+    'Apple Color Emoji',
+    'Segoe UI Emoji';
+  color: var(--shell-color-text);
+  background: var(--shell-color-canvas);
+}
+
+* {
+  box-sizing: border-box;
+}

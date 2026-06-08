@@ -1,0 +1,76 @@
+.command-insight-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 1.25rem 1.375rem;
+  border-radius: var(--radius-lg, 0.875rem);
+  border: 1px solid var(--command-color-border, #dfe3ee);
+  background: var(--command-color-surface, #fff);
+  box-shadow: var(--shadow-xs, 0 1px 2px rgba(20, 29, 64, 0.05));
+}
+
+.command-insight-card__heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.command-insight-card__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--command-color-text, #1c2333);
+  line-height: 1.35;
+}
+
+.command-insight-card__description {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--command-color-muted, #667085);
+}
+
+.command-insight-card__recommendation {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: var(--radius-md, 0.625rem);
+  background: var(--command-color-surface-muted, #f3f5fa);
+  border: 1px solid var(--command-color-border-subtle, #ebeef6);
+}
+
+.command-insight-card__recommendation-label {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--command-color-accent, #4458e6);
+}
+
+.command-insight-card__recommendation-text {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--command-color-text, #1c2333);
+}
+
+/* --- Severity accent — a subtle top border, the "narrative card" register vs. <AlertCard>'s terser left-bar escalation shape --- */
+
+.command-insight-card--positive {
+  border-top: 3px solid var(--command-color-positive-text, #1c8050);
+}
+
+.command-insight-card--info {
+  border-top: 3px solid var(--command-color-info-text, #2d5aad);
+}
+
+.command-insight-card--warning {
+  border-top: 3px solid var(--command-color-warning-text, #97670e);
+}
+
+.command-insight-card--critical {
+  border-top: 3px solid var(--command-color-danger-text, #b3261e);
+}
