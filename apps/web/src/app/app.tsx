@@ -14,6 +14,10 @@ import { ProjectIntelligencePage } from './project-intelligence/project-intellig
 import { CriticalShortagesPage } from './resource-gap/critical-shortages-page';
 import { PoolGapAnalysisPage } from './resource-gap/pool-gap-analysis-page';
 import { ResourceGapDashboardPage } from './resource-gap/resource-gap-dashboard-page';
+import { BalancingOpportunitiesPage } from './resource-planning/balancing-opportunities-page';
+import { PlanningFocusRiskPage } from './resource-planning/planning-focus-risk-page';
+import { ResourcePlanningDashboardPage } from './resource-planning/resource-planning-dashboard-page';
+import { WorkforcePressurePage } from './resource-planning/workforce-pressure-page';
 import { EmployeeTransferHistoryPage } from './transfer-intelligence/employee-transfer-history-page';
 import { TransferAgingPage } from './transfer-intelligence/transfer-aging-page';
 import { TransferDashboardPage } from './transfer-intelligence/transfer-dashboard-page';
@@ -107,6 +111,27 @@ import { TransferSourceDestinationPage } from './transfer-intelligence/transfer-
  *    this engine surfaces is computed exclusively from `EmployeePool`/`ZIC`/
  *    `Employee`/`GradeMaster`/`Allocation` rows already readable by anyone
  *    holding `organization-query.read`).
+ *
+ *  - **Resource Planning Intelligence** (`/resource-planning`, `/resource-
+ *    planning/pressure`, `/resource-planning/planning-focus-risk`,
+ *    `/resource-planning/balancing-opportunities`, Phase 4.2): four flat,
+ *    ORGANIZATION-WIDE routes — the Resource-Planning-domain mirror of the
+ *    Resource Gap routes immediately above, generalized down to the four
+ *    views the spec actually names ("Resource Planning Dashboard", "Workforce
+ *    Pressure View", "Planning-Focus Risk View", "Balancing Opportunities
+ *    View" — no `:id`-scoped detail route exists here at all, the same "every
+ *    recommendation type is already an organization-wide read with nothing
+ *    deeper to drill into" reasoning `ResourcePlanningController`'s header
+ *    documents). Each wrapped in `<RequirePermission permission="organization-
+ *    query.read">`, mirroring `ResourcePlanningController`'s own
+ *    `@RequirePermissions('organization-query.read')` guard on every one of
+ *    its four routes — the SAME "two layers reading the same permission code"
+ *    posture, keyed to the SAME permission `ResourceGapController` carries
+ *    (this layer composes over `ResourceGapService`, never re-queries, so it
+ *    carries the identical permission its source engine does — see that
+ *    controller's header for the full "a caller who can already see X gains no
+ *    new visibility from seeing X re-expressed" reasoning this restates one
+ *    composition further out).
  *
  *  - A trailing wildcard redirects anything unmatched back to `/` — inside
  *    the shell, `<ProtectedRoute>` takes over from there for signed-out
@@ -240,6 +265,39 @@ export function App() {
           element={
             <RequirePermission permission="organization-query.read">
               <CriticalShortagesPage />
+            </RequirePermission>
+          }
+        />
+
+        <Route
+          path="/resource-planning"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <ResourcePlanningDashboardPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/resource-planning/pressure"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <WorkforcePressurePage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/resource-planning/planning-focus-risk"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <PlanningFocusRiskPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/resource-planning/balancing-opportunities"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <BalancingOpportunitiesPage />
             </RequirePermission>
           }
         />

@@ -96,6 +96,27 @@ const RESOURCE_GAP_ITEMS: NavItem[] = [
   { to: '/resource-gap/critical', label: 'Critical Shortages' },
 ];
 
+/**
+ * Phase 4.2 addition — the four Resource Planning Intelligence routes, gated
+ * by the SAME `organization-query.read` permission `ResourcePlanningController`
+ * enforces on every one of its routes (see `App`'s header for the full "two
+ * layers reading the same permission code" rationale this group's `<Can>`
+ * wrapper below restates — generalized here, one composition further out, from
+ * `ResourceGapController`'s own `organization-query.read` carriage: this layer
+ * composes over `ResourceGapService` and therefore carries the identical
+ * permission its source engine does). `end: true` on the dashboard entry
+ * only — the same "don't let a prefix route stay highlighted on every child
+ * page" reasoning `RESOURCE_GAP_ITEMS`'s `Dashboard` entry documents, needed
+ * here because `/resource-planning` is a literal prefix of every other route
+ * in this group.
+ */
+const RESOURCE_PLANNING_ITEMS: NavItem[] = [
+  { to: '/resource-planning', label: 'Dashboard', end: true },
+  { to: '/resource-planning/pressure', label: 'Workforce Pressure' },
+  { to: '/resource-planning/planning-focus-risk', label: 'Planning-Focus Risk' },
+  { to: '/resource-planning/balancing-opportunities', label: 'Balancing Opportunities' },
+];
+
 function renderItem(item: NavItem) {
   return (
     <li key={item.to} className="sidebar-nav__item">
@@ -135,6 +156,13 @@ export function SidebarNav() {
         <div className="sidebar-nav__section">
           <span className="sidebar-nav__heading">Resource Gap</span>
           <ul className="sidebar-nav__group">{RESOURCE_GAP_ITEMS.map(renderItem)}</ul>
+        </div>
+      </Can>
+
+      <Can permission="organization-query.read">
+        <div className="sidebar-nav__section">
+          <span className="sidebar-nav__heading">Resource Planning</span>
+          <ul className="sidebar-nav__group">{RESOURCE_PLANNING_ITEMS.map(renderItem)}</ul>
         </div>
       </Can>
     </nav>

@@ -9,6 +9,7 @@ import { FeatureFlagProvider } from './app/feature-flags/feature-flag-context';
 import { OrganizationQueryProvider } from './app/organization-query/organization-query-context';
 import { ProjectIntelligenceProvider } from './app/project-intelligence/project-intelligence-context';
 import { ResourceGapProvider } from './app/resource-gap/resource-gap-context';
+import { ResourcePlanningProvider } from './app/resource-planning/resource-planning-context';
 import { TransferIntelligenceProvider } from './app/transfer-intelligence/transfer-intelligence-context';
 
 const root = ReactDOM.createRoot(
@@ -110,6 +111,19 @@ root.render(
         `toNumber`/`round2` helpers), so every figure this layer passes
         through is already a plain `number`/`string`/`null`. See
         ./app/resource-gap/resource-gap-context for the full rationale.
+
+        ResourcePlanningProvider is nested innermost of all — the Phase 4.2
+        addition backing the four Resource Planning Intelligence pages
+        (`GET /resource-planning/*`). It is `ResourceGapProvider`'s direct
+        sibling in spirit and shape once again: four independent
+        `fetchX(): Promise<...>` seams, no cached state of its own, each page
+        owning its own `(loading, error, data)` lifecycle via the same shared
+        `useQueryResource` hook. Like `ResourceGapProvider`, it has no
+        `Prisma.Decimal` boundary to mind — `ResourcePlanningService` composes
+        ENTIRELY over `ResourceGapService`'s own already-normalized outputs
+        (nothing here ever touches a `Decimal`), so every figure this layer
+        passes through is already a plain `number`/`string`/`null`. See
+        ./app/resource-planning/resource-planning-context for the full rationale.
       */}
       <AuthProvider>
         <PermissionProvider>
@@ -119,7 +133,9 @@ root.render(
                 <ProjectIntelligenceProvider>
                   <TransferIntelligenceProvider>
                     <ResourceGapProvider>
-                      <App />
+                      <ResourcePlanningProvider>
+                        <App />
+                      </ResourcePlanningProvider>
                     </ResourceGapProvider>
                   </TransferIntelligenceProvider>
                 </ProjectIntelligenceProvider>

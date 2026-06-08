@@ -1,0 +1,178 @@
+/*
+ * Resource Planning pages — Phase 4.2 styling.
+ *
+ * A direct sibling of `resource-gap-page.css`'s card-based, dashboard-oriented
+ * visual language (`rg-*`) — same shell, same `--command-*` design tokens,
+ * same "generous spacing, layered surfaces, <SummaryCard> headline metrics,
+ * <DataTable> for the rest" choices, renamed to the `rp-*` prefix for this
+ * domain (one phase, one prefix, the same convention `rg-*`/`ti-*` both
+ * establish for their own four- and five-page surfaces). Shared across all
+ * four Resource Planning pages (Dashboard / Workforce Pressure / Planning-
+ * Focus Risk / Balancing Opportunities) so they read as one cohesive surface.
+ */
+
+.rp-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  max-width: 76rem;
+}
+
+.rp-page__header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.rp-page__title {
+  margin: 0;
+  font-size: 1.625rem;
+  font-weight: 700;
+  color: var(--command-color-text, #1f2933);
+}
+
+.rp-page__subtitle {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+.rp-page__back {
+  align-self: flex-start;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--command-color-accent, #2f6fed);
+  text-decoration: none;
+}
+
+.rp-page__back:hover,
+.rp-page__back:focus-visible {
+  text-decoration: underline;
+}
+
+/* --- Headline metrics — a row of <SummaryCard>s --- */
+
+.rp-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 1rem;
+}
+
+/* --- Two-up / three-up navigation card grids --- */
+
+.rp-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+.rp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1.375rem 1.5rem;
+  border-radius: 0.875rem;
+  border: 1px solid var(--command-color-border, #d8dee6);
+  background: var(--command-color-surface, #fff);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.rp-card__title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: var(--command-color-text, #1f2933);
+}
+
+.rp-card__note {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+/* --- Census — a labelled row + proportional fill, mirrors `rg-bar-list` --- */
+
+.rp-bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rp-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3125rem;
+}
+
+.rp-bar__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem;
+  font-size: 0.875rem;
+}
+
+.rp-bar__count {
+  font-weight: 700;
+  color: var(--command-color-text, #1f2933);
+}
+
+.rp-bar__track {
+  position: relative;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: var(--command-color-neutral-bg, #eef1f4);
+  overflow: hidden;
+}
+
+.rp-bar__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 9999px;
+  background: var(--command-color-accent, #2f6fed);
+}
+
+/* --- Cell meta — small secondary line inside a <DataTable> cell, mirrors `rg-cell-meta` --- */
+
+.rp-cell-meta {
+  font-size: 0.75rem;
+  color: var(--command-color-muted, #8a96a3);
+}
+
+/* --- Gap / movement figure — a signed number rendered with a directional sense --- */
+
+.rp-figure {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.375rem;
+}
+
+.rp-figure--surplus {
+  color: var(--command-color-positive-text, #1f7a45);
+}
+
+.rp-figure--shortage {
+  color: var(--command-color-danger-text, #8a2c2c);
+}
+
+.rp-figure--balanced {
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+/* --- Movement pairing — source → destination, inside a balancing-opportunity row --- */
+
+.rp-movement {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.rp-movement__arrow {
+  color: var(--command-color-muted, #8a96a3);
+  font-weight: 600;
+}

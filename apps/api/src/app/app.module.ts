@@ -7,6 +7,7 @@ import { OrganizationModule } from '../modules/organization/organization.module'
 import { OrganizationQueryModule } from '../modules/organization-query/organization-query.module';
 import { ProjectIntelligenceQueryModule } from '../modules/project-intelligence-query/project-intelligence-query.module';
 import { ResourceGapModule } from '../modules/resource-gap/resource-gap.module';
+import { ResourcePlanningModule } from '../modules/resource-planning/resource-planning.module';
 import { TransferIntelligenceQueryModule } from '../modules/transfer-intelligence-query/transfer-intelligence-query.module';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AppController } from './app.controller';
@@ -24,6 +25,7 @@ import { AppService } from './app.service';
     ProjectIntelligenceQueryModule,
     TransferIntelligenceQueryModule,
     ResourceGapModule,
+    ResourcePlanningModule,
   ],
   controllers: [AppController],
   providers: [AppService],

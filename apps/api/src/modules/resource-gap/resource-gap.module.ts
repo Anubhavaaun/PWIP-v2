@@ -42,11 +42,22 @@ import { ResourceGapService } from './resource-gap.service';
  * `PrismaService` is available via the global `PrismaModule` — noted here
  * only for the same "no re-import needed" completeness every sibling read-
  * layer module's header observes (`ResourceGapRepository` queries it directly).
+ *
+ * `exports: [ResourceGapService]` — added for Phase 4.2 ("Resource Planning
+ * Intelligence"): `ResourcePlanningModule` composes OVER this engine's already-
+ * computed `demand`/`supply`/`gap`/`status` outputs (via `getSummary`/
+ * `getPools`) the EXACT way `ProjectIntelligenceQueryModule` composes over
+ * `CalculatedMetricsService` — "compose a sibling SERVICE, never re-derive its
+ * logic" (see that module's header). Exporting the service, not the
+ * repository, mirrors `CalculatedMetricsModule`'s identical choice for the
+ * identical reason: the composing aggregate needs the COMPUTED shape, not raw
+ * rows it would then have to re-derive itself.
  * =============================================================================
  */
 @Module({
   imports: [AuthModule],
   controllers: [ResourceGapController],
   providers: [ResourceGapRepository, ResourceGapService],
+  exports: [ResourceGapService],
 })
 export class ResourceGapModule {}

@@ -169,4 +169,60 @@ export function toneForResourceGapStatus(status: string): StatusBadgeTone {
   return RESOURCE_GAP_STATUS_TONES[status.toUpperCase()] ?? 'neutral';
 }
 
+/**
+ * Shared `WorkforcePressureLevel` → tone mapping — Phase 4.2 "Resource
+ * Planning Intelligence" addition, following `toneForResourceGapStatus`'s
+ * exact "closed, SERVICE-derived four-value vocabulary, no schema column to
+ * look up — every tone keyed verbatim, safe fallback for completeness only"
+ * shape one phase up (see `ResourcePlanningService.classifyWorkforcePressure`'s
+ * header for the full threshold-derivation rationale this tone scale narrates
+ * at a glance).
+ *
+ * The four tones read as the SAME "how worried should I be" gradient
+ * `toneForResourceGapStatus`/`toneForScheduleStressClassification` both draw —
+ * generalized here from "staffing balance" to "planning attention demanded":
+ * `LOW_PRESSURE` (`positive` — balanced or in surplus, nothing to act on),
+ * `MEDIUM_PRESSURE` (`info` — a mild, real gap worth tracking, not yet
+ * worth escalating), `HIGH_PRESSURE` (`warning` — a significant gap close to
+ * the critical threshold; worth active planning attention now), `CRITICAL_
+ * PRESSURE` (`danger` — BY CONSTRUCTION the same condition `CRITICAL_SHORTAGE`
+ * escalates on; see that classifier's header for the documented equivalence —
+ * the one band where this tone and `toneForResourceGapStatus('CRITICAL_
+ * SHORTAGE')` necessarily agree).
+ */
+const WORKFORCE_PRESSURE_TONES: Record<string, StatusBadgeTone> = {
+  LOW_PRESSURE: 'positive',
+  MEDIUM_PRESSURE: 'info',
+  HIGH_PRESSURE: 'warning',
+  CRITICAL_PRESSURE: 'danger',
+};
+
+export function toneForWorkforcePressure(pressure: string): StatusBadgeTone {
+  return WORKFORCE_PRESSURE_TONES[pressure.toUpperCase()] ?? 'neutral';
+}
+
+/**
+ * Shared `PlanningFocusRiskLevel` → tone mapping — Phase 4.2 "Resource
+ * Planning Intelligence" addition, the SAME "closed, SERVICE-derived
+ * vocabulary" shape `toneForWorkforcePressure` restates immediately above,
+ * narrowed here to the THREE escalating tiers `PlanningFocusRiskReport`
+ * surfaces (see `ResourcePlanningService.classifyPlanningFocusRisk`'s header
+ * for why this report carries no "no risk" band to map a tone for — every row
+ * it returns already has a real shortfall, by the report's own membership
+ * rule). `WATCH` (`info` — a real gap, worth tracking on a planning horizon),
+ * `ELEVATED` (`warning` — a substantial fraction of demand currently
+ * uncovered; active planning attention warranted), `SEVERE` (`danger` — the
+ * majority of this pool's planning-focus demand is currently uncovered, the
+ * most severe band this scale has).
+ */
+const PLANNING_FOCUS_RISK_TONES: Record<string, StatusBadgeTone> = {
+  WATCH: 'info',
+  ELEVATED: 'warning',
+  SEVERE: 'danger',
+};
+
+export function toneForPlanningFocusRisk(riskClassification: string): StatusBadgeTone {
+  return PLANNING_FOCUS_RISK_TONES[riskClassification.toUpperCase()] ?? 'neutral';
+}
+
 export default StatusBadge;
