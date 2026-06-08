@@ -11,6 +11,9 @@ import { PoolCapacityPage } from './organization/pool-capacity-page';
 import { ProjectStaffingPage } from './organization/project-staffing-page';
 import { UtilizationSummaryPage } from './organization/utilization-summary-page';
 import { ProjectIntelligencePage } from './project-intelligence/project-intelligence-page';
+import { CriticalShortagesPage } from './resource-gap/critical-shortages-page';
+import { PoolGapAnalysisPage } from './resource-gap/pool-gap-analysis-page';
+import { ResourceGapDashboardPage } from './resource-gap/resource-gap-dashboard-page';
 import { EmployeeTransferHistoryPage } from './transfer-intelligence/employee-transfer-history-page';
 import { TransferAgingPage } from './transfer-intelligence/transfer-aging-page';
 import { TransferDashboardPage } from './transfer-intelligence/transfer-dashboard-page';
@@ -83,6 +86,27 @@ import { TransferSourceDestinationPage } from './transfer-intelligence/transfer-
  *    keyed to the one permission that controller's header explains is the
  *    natural, zero-new-surface choice (every figure here is computed
  *    exclusively from rows already readable by anyone holding `transfer.read`).
+ *
+ *  - **Resource Gap** (`/resource-gap`, `/resource-gap/pools`,
+ *    `/resource-gap/critical`, Phase 4.1): three flat, ORGANIZATION-WIDE
+ *    routes — the Resource-Gap-domain mirror of the Transfer Intelligence
+ *    routes above, generalized down to the three views the spec actually
+ *    names ("Resource Gap Dashboard", "Pool Gap Analysis page", "Critical
+ *    Shortages page" — no employee-scoped detail view exists in this phase,
+ *    so there is no fourth, parameterized route the way Transfer Intelligence
+ *    has `/transfer-intelligence/employees`; `GET /resource-gap/pools/:poolId`
+ *    is exposed by the API for future drill-down use but has no page of its
+ *    own yet — `PoolGapAnalysisPage`'s table already shows every pool's full
+ *    breakdown side by side, so there is nothing a single-pool detail view
+ *    would reveal that isn't already on that table, row by row). Each wrapped
+ *    in `<RequirePermission permission="organization-query.read">`, mirroring
+ *    `ResourceGapController`'s own `@RequirePermissions('organization-query.read')`
+ *    guard on every one of its four routes — the same "two layers reading the
+ *    same permission code" posture, keyed to the permission that controller's
+ *    header explains is the natural, zero-new-surface choice (every figure
+ *    this engine surfaces is computed exclusively from `EmployeePool`/`ZIC`/
+ *    `Employee`/`GradeMaster`/`Allocation` rows already readable by anyone
+ *    holding `organization-query.read`).
  *
  *  - A trailing wildcard redirects anything unmatched back to `/` — inside
  *    the shell, `<ProtectedRoute>` takes over from there for signed-out
@@ -191,6 +215,31 @@ export function App() {
           element={
             <RequirePermission permission="transfer.read">
               <EmployeeTransferHistoryPage />
+            </RequirePermission>
+          }
+        />
+
+        <Route
+          path="/resource-gap"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <ResourceGapDashboardPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/resource-gap/pools"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <PoolGapAnalysisPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/resource-gap/critical"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <CriticalShortagesPage />
             </RequirePermission>
           }
         />

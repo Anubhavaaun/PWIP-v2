@@ -6,6 +6,7 @@ import { FeatureFlagsModule } from '../modules/feature-flags/feature-flags.modul
 import { OrganizationModule } from '../modules/organization/organization.module';
 import { OrganizationQueryModule } from '../modules/organization-query/organization-query.module';
 import { ProjectIntelligenceQueryModule } from '../modules/project-intelligence-query/project-intelligence-query.module';
+import { ResourceGapModule } from '../modules/resource-gap/resource-gap.module';
 import { TransferIntelligenceQueryModule } from '../modules/transfer-intelligence-query/transfer-intelligence-query.module';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AppController } from './app.controller';
@@ -22,6 +23,7 @@ import { AppService } from './app.service';
     CalculatedMetricsModule,
     ProjectIntelligenceQueryModule,
     TransferIntelligenceQueryModule,
+    ResourceGapModule,
   ],
   controllers: [AppController],
   providers: [AppService],

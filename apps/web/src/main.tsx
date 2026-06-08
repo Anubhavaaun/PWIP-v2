@@ -8,6 +8,7 @@ import { PermissionProvider } from './app/auth/permission-context';
 import { FeatureFlagProvider } from './app/feature-flags/feature-flag-context';
 import { OrganizationQueryProvider } from './app/organization-query/organization-query-context';
 import { ProjectIntelligenceProvider } from './app/project-intelligence/project-intelligence-context';
+import { ResourceGapProvider } from './app/resource-gap/resource-gap-context';
 import { TransferIntelligenceProvider } from './app/transfer-intelligence/transfer-intelligence-context';
 
 const root = ReactDOM.createRoot(
@@ -95,6 +96,20 @@ root.render(
         passes through is already a plain `number`/`string`/`null`. See
         ./app/transfer-intelligence/transfer-intelligence-context for the
         full rationale.
+
+        ResourceGapProvider is nested innermost of all — the Phase 4.1
+        addition backing the three Resource Gap pages
+        (`GET /resource-gap/*`). It is `TransferIntelligenceProvider`'s direct
+        sibling in spirit and shape once again: four independent
+        `fetchX(): Promise<...>` seams (one parameterized by `poolId`), no
+        cached state of its own, each page owning its own
+        `(loading, error, data)` lifecycle via the same shared
+        `useQueryResource` hook. Like `TransferIntelligenceProvider`, it has
+        no `Prisma.Decimal` boundary to mind — `ResourceGapService` normalizes
+        every `Decimal` to `number` at the query boundary (see that service's
+        `toNumber`/`round2` helpers), so every figure this layer passes
+        through is already a plain `number`/`string`/`null`. See
+        ./app/resource-gap/resource-gap-context for the full rationale.
       */}
       <AuthProvider>
         <PermissionProvider>
@@ -103,7 +118,9 @@ root.render(
               <OrganizationQueryProvider>
                 <ProjectIntelligenceProvider>
                   <TransferIntelligenceProvider>
-                    <App />
+                    <ResourceGapProvider>
+                      <App />
+                    </ResourceGapProvider>
                   </TransferIntelligenceProvider>
                 </ProjectIntelligenceProvider>
               </OrganizationQueryProvider>

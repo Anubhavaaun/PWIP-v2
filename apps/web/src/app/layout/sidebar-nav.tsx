@@ -27,6 +27,16 @@ import './sidebar-nav.css';
  * wrapped in one `<Can permission="transfer.read">`, identically to how
  * "Organization" wraps its five routes in `organization-query.read`.
  *
+ * Phase 4.1 addition — a "Resource Gap" group, three routes gated
+ * `@RequirePermissions('organization-query.read')` on `ResourceGapController`
+ * (see that controller's header for why reusing `organization-query.read` —
+ * not a new `resource-gap.*` permission — is the correct, zero-new-surface
+ * choice: every figure this engine surfaces is computed exclusively from rows
+ * already readable by anyone holding it). Wrapped in the SAME
+ * `<Can permission="organization-query.read">` "Organization" uses — two
+ * sibling groups, gated by the identical permission code, because their
+ * controllers enforce the identical permission code.
+ *
  * Built on `<NavLink>` rather than plain `<Link>` so the active route gets a
  * distinct visual treatment for free (`isActive` → `--active` modifier
  * class) — the conventional "where am I" affordance for a persistent sidebar.
@@ -68,6 +78,24 @@ const TRANSFER_INTELLIGENCE_ITEMS: NavItem[] = [
   { to: '/transfer-intelligence/employees', label: 'Employee History' },
 ];
 
+/**
+ * Phase 4.1 addition — the three Resource Gap routes, gated by the SAME
+ * `organization-query.read` permission `ResourceGapController` enforces on
+ * every one of its routes (see `App`'s header for the full "two layers
+ * reading the same permission code" rationale this group's `<Can>` wrapper
+ * below restates — generalized here from `transfer.read` one domain over to
+ * `organization-query.read`, the permission this engine's own controller
+ * actually carries). `end: true` on the dashboard entry only — the same
+ * "don't let a prefix route stay highlighted on every child page" reasoning
+ * `TRANSFER_INTELLIGENCE_ITEMS`'s `Dashboard` entry documents, needed here
+ * because `/resource-gap` is a literal prefix of every other route in this group.
+ */
+const RESOURCE_GAP_ITEMS: NavItem[] = [
+  { to: '/resource-gap', label: 'Dashboard', end: true },
+  { to: '/resource-gap/pools', label: 'Pool Gap Analysis' },
+  { to: '/resource-gap/critical', label: 'Critical Shortages' },
+];
+
 function renderItem(item: NavItem) {
   return (
     <li key={item.to} className="sidebar-nav__item">
@@ -100,6 +128,13 @@ export function SidebarNav() {
         <div className="sidebar-nav__section">
           <span className="sidebar-nav__heading">Transfer Intelligence</span>
           <ul className="sidebar-nav__group">{TRANSFER_INTELLIGENCE_ITEMS.map(renderItem)}</ul>
+        </div>
+      </Can>
+
+      <Can permission="organization-query.read">
+        <div className="sidebar-nav__section">
+          <span className="sidebar-nav__heading">Resource Gap</span>
+          <ul className="sidebar-nav__group">{RESOURCE_GAP_ITEMS.map(renderItem)}</ul>
         </div>
       </Can>
     </nav>

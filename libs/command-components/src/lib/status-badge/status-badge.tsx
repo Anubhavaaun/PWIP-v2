@@ -138,4 +138,35 @@ export function toneForTransferStatus(status: string): StatusBadgeTone {
   return TRANSFER_STATUS_TONES[status.toUpperCase()] ?? 'info';
 }
 
+/**
+ * Shared `ResourceGapStatus` → tone mapping — Phase 4.1 "Resource Gap Engine
+ * Foundation" addition, following `toneForScheduleStressClassification`'s
+ * exact "closed, SERVICE-derived four-value vocabulary, no schema column to
+ * look up — every tone keyed verbatim, safe fallback for completeness only"
+ * shape (see `ResourceGapService.classifyResourceGapStatus`'s header for the
+ * full threshold-derivation rationale this tone scale narrates at a glance).
+ *
+ * The four tones read as a single "how worried should I be" gradient, the
+ * same register `toneForScheduleStressClassification` draws between
+ * `ON_TRACK`/`LOW_RISK`/`MEDIUM_RISK`/`HIGH_RISK` — generalized here from
+ * "schedule risk" to "staffing balance": `BALANCED` (`positive` — supply and
+ * demand within the documented ±25% band, nothing to act on), `SURPLUS`
+ * (`info` — more capacity than currently engaged; worth knowing, not a
+ * problem), `SHORTAGE` (`warning` — demand exceeds supply beyond the lower
+ * band edge; worth a second glance), `CRITICAL_SHORTAGE` (`danger` — beyond
+ * the -25% boundary, the most severe gap this engine can classify; a reviewer
+ * should notice immediately — exactly the urgency `HIGH_RISK` signals one
+ * domain over).
+ */
+const RESOURCE_GAP_STATUS_TONES: Record<string, StatusBadgeTone> = {
+  BALANCED: 'positive',
+  SURPLUS: 'info',
+  SHORTAGE: 'warning',
+  CRITICAL_SHORTAGE: 'danger',
+};
+
+export function toneForResourceGapStatus(status: string): StatusBadgeTone {
+  return RESOURCE_GAP_STATUS_TONES[status.toUpperCase()] ?? 'neutral';
+}
+
 export default StatusBadge;
