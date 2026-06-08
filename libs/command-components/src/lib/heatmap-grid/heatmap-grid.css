@@ -1,0 +1,113 @@
+/*
+ * <HeatmapGrid> — Phase 6.0 styling.
+ *
+ * The second (and last) deliberate non-Recharts wrapper in this family — see
+ * the component header for "why a CSS grid of toned cells, not a Recharts
+ * figure". Mirrors `<DataTable>`'s scroll-on-overflow posture for wide grids
+ * and `rg-fact-grid`/`ti-fact-grid`'s `(label, value)` rhythm for the cell
+ * shape — a heatmap IS a fact grid with severity-toned backgrounds standing
+ * in for plain surfaces.
+ */
+
+.command-heatmap-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.command-heatmap-grid__scroll {
+  overflow-x: auto;
+}
+
+.command-heatmap-grid__table {
+  border-collapse: separate;
+  border-spacing: 0.375rem;
+  min-width: 100%;
+}
+
+.command-heatmap-grid__corner,
+.command-heatmap-grid__column-head {
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--command-color-muted, #5f6b7a);
+  padding: 0.25rem 0.5rem;
+  white-space: nowrap;
+}
+
+.command-heatmap-grid__row-head {
+  text-align: left;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--command-color-text, #1f2933);
+  padding: 0.25rem 0.625rem;
+  white-space: nowrap;
+}
+
+.command-heatmap-grid__cell {
+  min-width: 4.5rem;
+  height: 2.75rem;
+  border-radius: var(--radius-sm, 0.5rem);
+  border: 1px solid var(--command-color-border, #e3e8ee);
+  text-align: center;
+  vertical-align: middle;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.command-heatmap-grid__cell-value {
+  display: inline-block;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.command-heatmap-grid__cell--interactive {
+  cursor: default;
+}
+
+.command-heatmap-grid__cell--interactive:hover,
+.command-heatmap-grid__cell--interactive:focus-visible {
+  transform: scale(1.05);
+  box-shadow: var(--shadow-sm, 0 4px 12px rgba(20, 29, 64, 0.06));
+  outline: none;
+  z-index: 1;
+  position: relative;
+}
+
+/* --- Severity legend — the SAME tone gradient `<HealthIndicator>`/`<HealthGauge>` already key off --- */
+
+.command-heatmap-grid__legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.875rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.command-heatmap-grid__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+.command-heatmap-grid__legend-swatch {
+  display: inline-block;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: var(--radius-sm, 0.25rem);
+  flex: 0 0 auto;
+  border: 1px solid var(--command-color-border, #e3e8ee);
+}
+
+@media (max-width: 40rem) {
+  .command-heatmap-grid__cell {
+    min-width: 3.5rem;
+    height: 2.375rem;
+  }
+}

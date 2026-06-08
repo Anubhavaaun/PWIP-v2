@@ -1,5 +1,19 @@
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { EmptyState, ErrorState, LoadingState, StatusBadge, StatusBadgeTone, SummaryCard, toneForProjectStatus, toneForScheduleStressClassification, toneForWorkforcePressure } from '@pwip/command-components';
+import {
+  AnalyticsSection,
+  DonutChart,
+  DonutChartSlice,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  StatusBadge,
+  StatusBadgeTone,
+  SummaryCard,
+  toneForProjectStatus,
+  toneForScheduleStressClassification,
+  toneForWorkforcePressure,
+} from '@pwip/command-components';
 import {
   ExecutiveAlert,
   ExecutiveAlertSeverity,
@@ -104,6 +118,31 @@ export function PortfolioReportPage() {
   );
 
   const report = envelope?.report ?? null;
+
+  /**
+   * Phase 6.0 "Analytics Visualization Layer" — "Printable analytics
+   * sections" the spec names verbatim, reshaped from the EXACT same
+   * `classificationCounts` tally the "Schedule Stress Distribution" bar-list
+   * census just below already iterates (`SCHEDULE_STRESS_CLASSIFICATIONS`, in
+   * the SAME healthiest-first order, restated verbatim — not recomputed),
+   * toned via the SAME `toneForScheduleStressClassification` lookup that
+   * list's `<StatusBadge>`s use. `NOT_CALCULATED` projects are excluded from
+   * the ring (the SAME "no verdict to report" fact the bar-list's own
+   * `<code>NOT_CALCULATED</code>` callout documents — a donut slice would
+   * misrepresent "no verdict" as if it were itself a verdict on the same
+   * footing as `ON_TRACK`/`HIGH_RISK`).
+   */
+  const scheduleStressDistributionSlices = useMemo<DonutChartSlice[]>(() => {
+    if (!report) return [];
+    return SCHEDULE_STRESS_CLASSIFICATIONS.filter((classification) => classification !== 'NOT_CALCULATED')
+      .filter((classification) => report.scheduleStressDistribution.classificationCounts[classification] > 0)
+      .map((classification) => ({
+        id: classification,
+        label: SCHEDULE_STRESS_LABELS[classification],
+        value: report.scheduleStressDistribution.classificationCounts[classification],
+        tone: toneForScheduleStressClassification(classification),
+      }));
+  }, [report]);
 
   return (
     <div className="er-page">
@@ -212,6 +251,19 @@ export function PortfolioReportPage() {
                   })}
                 </ul>
               </section>
+
+              {/* --- Printable analytics section — Phase 6.0 "Analytics Visualization Layer" --- */}
+              <AnalyticsSection
+                title="Schedule Stress Distribution (Chart)"
+                description="The same already-calculated classification census the bar list above tallies — by share of every project with a verdict to report (Not Calculated projects are excluded; a slice would misrepresent 'no verdict' as a verdict)."
+              >
+                <DonutChart
+                  data={scheduleStressDistributionSlices}
+                  centerLabel="Projects"
+                  emptyTitle="No schedule-stress verdicts to chart"
+                  emptyDescription="Once a project's schedule-stress metric is calculated, its classification will chart here."
+                />
+              </AnalyticsSection>
 
               <section className="er-card" aria-label="Resource pressure context">
                 <h2 className="er-card__title">Resource Pressure Context</h2>

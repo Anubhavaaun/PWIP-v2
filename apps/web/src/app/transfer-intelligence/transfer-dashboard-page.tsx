@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { EmptyState, ErrorState, LoadingState, SummaryCard } from '@pwip/command-components';
+import { AnalyticsSection, DonutChart, DonutChartSlice, EmptyState, ErrorState, LoadingState, SummaryCard } from '@pwip/command-components';
 import { TransferIntelligenceSummary, useTransferIntelligence } from './transfer-intelligence-context';
 import { useQueryResource } from '../organization-query/use-query-resource';
 import './transfer-intelligence-page.css';
@@ -74,6 +74,29 @@ export function TransferDashboardPage() {
 
   const summaryCards = useMemo(() => (data ? buildSummaryCards(data) : []), [data]);
 
+  /**
+   * Phase 6.0 "Analytics Visualization Layer" — "Approval vs. rejection" the
+   * spec names verbatim, reshaped from the SAME `approvedRequests`/
+   * `rejectedRequests`/`cancelledRequests` counts the cards above already
+   * headline (the "Approval Rate" card's own description literally states
+   * `${approvedRequests} approved · ${rejectedRequests} rejected`). Toned via
+   * the SAME `positive`/`danger`/`warning` register `toneForTransferStatus`
+   * assigns those three terminal statuses, so the ring's colors mean the
+   * identical thing a reviewer already reads on every status badge in this
+   * domain. Renders nothing until at least one decision exists — an
+   * approval/rejection ring with nothing decided yet would invent a verdict
+   * the engine has not reached (mirrors `approvalRate === null`'s own "no
+   * decisions recorded yet" guard the cards above already honour).
+   */
+  const decisionDistributionSlices = useMemo<DonutChartSlice[]>(() => {
+    if (!data || data.approvalRate === null) return [];
+    return [
+      { id: 'approved', label: 'Approved', value: data.approvedRequests, tone: 'positive' },
+      { id: 'rejected', label: 'Rejected', value: data.rejectedRequests, tone: 'danger' },
+      { id: 'cancelled', label: 'Cancelled', value: data.cancelledRequests, tone: 'warning' },
+    ];
+  }, [data]);
+
   return (
     <div className="ti-page">
       <header className="ti-page__header">
@@ -95,11 +118,26 @@ export function TransferDashboardPage() {
               description="Once transfer requests are created, this dashboard will summarize their pipeline, aging, and decision history."
             />
           ) : (
-            <section className="ti-summary-grid" aria-label="Headline metrics">
-              {summaryCards.map((card) => (
-                <SummaryCard key={card.label} label={card.label} value={card.value} description={card.description} />
-              ))}
-            </section>
+            <>
+              <section className="ti-summary-grid" aria-label="Headline metrics">
+                {summaryCards.map((card) => (
+                  <SummaryCard key={card.label} label={card.label} value={card.value} description={card.description} />
+                ))}
+              </section>
+
+              {/* --- Approval vs. rejection — Phase 6.0 "Analytics Visualization Layer" --- */}
+              <AnalyticsSection
+                title="Approval vs. Rejection"
+                description="The same approved/rejected/cancelled counts the cards above headline — by share of every decided (or withdrawn) request, organization-wide."
+              >
+                <DonutChart
+                  data={decisionDistributionSlices}
+                  centerLabel="Decided"
+                  emptyTitle="No decisions recorded yet"
+                  emptyDescription="Once requests are approved, rejected, or cancelled, their split will chart here."
+                />
+              </AnalyticsSection>
+            </>
           )}
 
           <nav className="ti-card-grid" aria-label="Transfer intelligence views">

@@ -1,0 +1,114 @@
+/*
+ * <DonutChart> — Phase 6.0 styling.
+ *
+ * Mirrors `bar-comparison-chart.css`'s "thin shell" posture, plus the one
+ * thing genuinely unique to a donut: a centered total/label overlay sitting
+ * inside the ring's hollow — a DOM element absolutely positioned over the SVG
+ * figure, not a Recharts label (Recharts' in-SVG `<Label>` cannot wrap text
+ * or compose with this app's typography tokens the way a real DOM node can).
+ */
+
+.command-donut-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.command-donut-chart__layout {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.command-donut-chart__figure {
+  position: relative;
+  flex: 1 1 12rem;
+  min-width: 10rem;
+}
+
+.command-donut-chart__center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.command-donut-chart__center-value {
+  font-size: 1.375rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--command-color-text, #1f2933);
+}
+
+.command-donut-chart__center-label {
+  font-size: 0.75rem;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+/* --- Legend — a (swatch, label, value, share) row per slice --- */
+
+.command-donut-chart__legend {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex: 1 1 12rem;
+  min-width: 10rem;
+}
+
+.command-donut-chart__legend-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+.command-donut-chart__legend-swatch {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 9999px;
+  flex: 0 0 auto;
+}
+
+.command-donut-chart__legend-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--command-color-text, #1f2933);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-donut-chart__legend-value {
+  font-weight: 700;
+  color: var(--command-color-text, #1f2933);
+}
+
+.command-donut-chart__legend-share {
+  color: var(--command-color-muted, #8a96a3);
+  font-size: 0.75rem;
+}
+
+@media (max-width: 36rem) {
+  .command-donut-chart__layout {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .command-donut-chart__figure {
+    align-self: center;
+    width: 100%;
+    max-width: 14rem;
+  }
+}

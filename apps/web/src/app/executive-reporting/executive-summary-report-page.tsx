@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { EmptyState, ErrorState, LoadingState, StatusBadge, StatusBadgeTone, SummaryCard } from '@pwip/command-components';
+import { AnalyticsSection, EmptyState, ErrorState, HealthGauge, HealthGaugeLevel, LoadingState, StatusBadge, StatusBadgeTone, SummaryCard } from '@pwip/command-components';
 import {
   ExecutiveAlert,
   ExecutiveAlertSeverity,
@@ -85,6 +85,25 @@ function formatGeneratedAt(value: string): string {
   return parsed.toLocaleString();
 }
 
+/**
+ * Phase 6.0 "Analytics Visualization Layer" — the SAME one-to-one severity-
+ * gradient relabelling `healthGaugeLevelForResourceGapStatus` documents on
+ * `ExecutiveDashboardPage` (`positive → healthy`, `info → watch`,
+ * `warning → risk`, `danger → critical` — restating `toneForResourceGapStatus`'s
+ * own documented four-tier gradient in the closed `HealthGaugeLevel` register
+ * a gauge needs), kept as a small, page-local duplicate rather than exported
+ * — the SAME "small, intentional, page-local duplication when a mapping has
+ * exactly one consumer" judgment `ExecutiveAlertsPage`'s own header documents
+ * for `toneForAlertSeverity`/`ALERT_SEVERITY_TONES`. No new threshold is
+ * invented; `organizationStatus` is the engine's own closed verdict.
+ */
+function healthGaugeLevelForResourceGapStatus(status: ResourceGapStatus): HealthGaugeLevel {
+  if (status === 'BALANCED') return 'healthy';
+  if (status === 'SURPLUS') return 'watch';
+  if (status === 'SHORTAGE') return 'risk';
+  return 'critical';
+}
+
 interface SummaryCardSpec {
   label: string;
   value: string;
@@ -132,6 +151,23 @@ export function ExecutiveSummaryReportPage() {
   const report = envelope?.report ?? null;
   const summaryCards = useMemo(() => (report ? buildSummaryCards(report) : []), [report]);
 
+  /**
+   * Phase 6.0 "Analytics Visualization Layer" — "Executive scorecard" the
+   * spec names verbatim, read through the SAME organization-wide workforce
+   * verdict the "Workforce" `<SummaryCard>` above already headlines
+   * (`RESOURCE_GAP_STATUS_LABELS[workforceHealth.resourceGap.organizationStatus]`
+   * — restated here, not recomputed; see that card's own `buildSummaryCards`
+   * entry a few lines up). `<HealthGauge>` deliberately receives no `score`
+   * prop — `organizationStatus` is a closed four-value classification, not a
+   * 0-100 reading, the SAME "let the level and description carry the read"
+   * choice this report's sibling `ExecutiveDashboardPage` documents for its
+   * own "Organization Health" gauge one layer in.
+   */
+  const workforceScorecardLevel = useMemo<HealthGaugeLevel | null>(
+    () => (report ? healthGaugeLevelForResourceGapStatus(report.workforceHealth.resourceGap.organizationStatus) : null),
+    [report],
+  );
+
   return (
     <div className="er-page">
       <Link to="/executive-reporting" className="er-page__back">
@@ -169,6 +205,22 @@ export function ExecutiveSummaryReportPage() {
                 <SummaryCard key={card.label} label={card.label} value={card.value} description={card.description} />
               ))}
             </section>
+          )}
+
+          {workforceScorecardLevel && (
+            <>
+              {/* --- Executive scorecard — Phase 6.0 "Analytics Visualization Layer" --- */}
+              <AnalyticsSection
+                title="Executive Scorecard"
+                description="The same organization-wide workforce verdict the 'Workforce' card above headlines — read as an at-a-glance scorecard gauge, from healthy (balanced or in surplus) through critical (the most severe gap the engine can classify)."
+              >
+                <HealthGauge
+                  level={workforceScorecardLevel}
+                  label={RESOURCE_GAP_STATUS_LABELS[report.workforceHealth.resourceGap.organizationStatus]}
+                  description={`Organization-wide resource-gap status: ${RESOURCE_GAP_STATUS_LABELS[report.workforceHealth.resourceGap.organizationStatus]} — ${report.workforceHealth.planning.totalCriticalPools.toLocaleString()} critical pool(s), ${report.workforceHealth.planning.totalPlanningFocusShortages.toLocaleString()} planning-focus shortage(s).`}
+                />
+              </AnalyticsSection>
+            </>
           )}
 
           <section className="er-card" aria-label="Critical alerts">

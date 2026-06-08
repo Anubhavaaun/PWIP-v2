@@ -1,6 +1,15 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { ErrorState, LoadingState, StatusBadge, SummaryCard, toneForTransferStatus } from '@pwip/command-components';
+import {
+  AnalyticsSection,
+  DonutChart,
+  DonutChartSlice,
+  ErrorState,
+  LoadingState,
+  StatusBadge,
+  SummaryCard,
+  toneForTransferStatus,
+} from '@pwip/command-components';
 import { TransferPipelineStatusCount, useTransferIntelligence } from './transfer-intelligence-context';
 import { useQueryResource } from '../organization-query/use-query-resource';
 import './transfer-intelligence-page.css';
@@ -71,6 +80,25 @@ export function TransferPipelinePage() {
       .reduce((sum, entry) => sum + entry.count, 0);
   }, [data]);
 
+  /**
+   * Phase 6.0 "Analytics Visualization Layer" — the SAME zero-filled `counts`
+   * array `<PipelineBar>` renders as proportional bars above, reshaped one-
+   * for-one into `<DonutChart>` slices: one slice per status, toned via the
+   * SAME `toneForTransferStatus` lookup the bar list's `<StatusBadge>`s use,
+   * so the ring's colors read as the identical lifecycle-narrative vocabulary
+   * a reviewer has already learned from the bars beside it. No figure is
+   * recomputed — `entry.count` is plotted verbatim.
+   */
+  const pipelineDistributionSlices = useMemo<DonutChartSlice[]>(() => {
+    if (!data) return [];
+    return data.counts.map((entry) => ({
+      id: entry.status,
+      label: entry.status,
+      value: entry.count,
+      tone: toneForTransferStatus(entry.status),
+    }));
+  }, [data]);
+
   return (
     <div className="ti-page">
       <Link to="/transfer-intelligence" className="ti-page__back">
@@ -96,17 +124,32 @@ export function TransferPipelinePage() {
             <SummaryCard label="Decided" value={decidedCount.toLocaleString()} description="APPROVED or REJECTED" />
           </section>
 
-          <section className="ti-card" aria-label="Status breakdown">
-            <header className="ti-card__header">
-              <h2 className="ti-card__title">Status Breakdown</h2>
-              <span className="ti-card__count">{data.counts.length} statuses</span>
-            </header>
-            <ul className="ti-bar-list">
-              {data.counts.map((entry) => (
-                <PipelineBar key={entry.status} entry={entry} total={data.total} />
-              ))}
-            </ul>
-          </section>
+          <div className="ti-card-grid">
+            <section className="ti-card" aria-label="Status breakdown">
+              <header className="ti-card__header">
+                <h2 className="ti-card__title">Status Breakdown</h2>
+                <span className="ti-card__count">{data.counts.length} statuses</span>
+              </header>
+              <ul className="ti-bar-list">
+                {data.counts.map((entry) => (
+                  <PipelineBar key={entry.status} entry={entry} total={data.total} />
+                ))}
+              </ul>
+            </section>
+
+            {/* --- Pipeline distribution — Phase 6.0 "Analytics Visualization Layer" --- */}
+            <AnalyticsSection
+              title="Pipeline Distribution"
+              description="The same status breakdown beside it, as a share of the whole pipeline — colored by the identical lifecycle tones its bars and badges already use."
+            >
+              <DonutChart
+                data={pipelineDistributionSlices}
+                centerLabel="Requests"
+                emptyTitle="No transfer requests to chart"
+                emptyDescription="Once transfer requests exist, their status mix will chart here."
+              />
+            </AnalyticsSection>
+          </div>
         </>
       )}
     </div>

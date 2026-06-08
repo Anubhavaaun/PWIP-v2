@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { EmptyState, ErrorState, LoadingState, StatusBadge, SummaryCard } from '@pwip/command-components';
+import { AnalyticsSection, EmptyState, ErrorState, HealthGauge, HealthGaugeLevel, LoadingState, StatusBadge, SummaryCard } from '@pwip/command-components';
 import { ExecutiveSummary, ResourceGapStatus, useExecutiveIntelligence } from './executive-intelligence-context';
 import { useQueryResource } from '../organization-query/use-query-resource';
 import './executive-intelligence-page.css';
@@ -55,6 +55,26 @@ function formatApprovalRate(value: number | null): string {
   return `${(Math.round(value * 1000) / 10).toLocaleString()}% approved`;
 }
 
+/**
+ * Phase 6.0 "Analytics Visualization Layer" — restates `toneForResourceGap
+ * Status`'s own documented four-tier severity gradient (`positive → info →
+ * warning → danger`, "BALANCED [...] nothing to act on" through "the most
+ * severe gap this engine can classify; a reviewer should look here first") in
+ * the closed `HealthGaugeLevel` register the "organization health dashboard"
+ * gauge needs — `BALANCED → healthy`, `SURPLUS → watch` (a real signal worth
+ * noting, the SAME "worth knowing, not a problem" reading `info` gives it),
+ * `SHORTAGE → risk`, `CRITICAL_SHORTAGE → critical`. A direct one-to-one
+ * relabelling of an already-computed, closed-vocabulary verdict — no new
+ * threshold is invented, exactly the same judgment `healthGaugeLevelFor
+ * ScheduleStress` documents for its own `<HealthGauge>` on Project Intelligence.
+ */
+function healthGaugeLevelForResourceGapStatus(status: ResourceGapStatus): HealthGaugeLevel {
+  if (status === 'BALANCED') return 'healthy';
+  if (status === 'SURPLUS') return 'watch';
+  if (status === 'SHORTAGE') return 'risk';
+  return 'critical';
+}
+
 function formatApprovalTime(value: number | null): string {
   if (value === null) {
     return 'No approved requests yet';
@@ -101,6 +121,23 @@ export function ExecutiveDashboardPage() {
 
   const summaryCards = useMemo(() => (data ? buildSummaryCards(data) : []), [data]);
 
+  /**
+   * Phase 6.0 "Analytics Visualization Layer" — "Organization health
+   * dashboard" the spec names verbatim, read through the SAME organization-
+   * wide verdict the "Resource Gap" `<SummaryCard>` above already headlines
+   * (`RESOURCE_GAP_STATUS_LABELS[resourceGap.organizationStatus]` — restated
+   * here, not recomputed). `<HealthGauge>` deliberately receives no `score`
+   * prop — `organizationStatus` is a closed four-value classification, not a
+   * 0-100 reading (the SAME "rest at the level's segment midpoint; let the
+   * level and description carry the read" choice `ProjectIntelligencePage`'s
+   * Schedule Stress gauge documents for its own unbounded-score domain verdict
+   * a layer over).
+   */
+  const organizationHealthLevel = useMemo<HealthGaugeLevel | null>(
+    () => (data ? healthGaugeLevelForResourceGapStatus(data.resourceGap.organizationStatus) : null),
+    [data],
+  );
+
   return (
     <div className="ei-page">
       <header className="ei-page__header">
@@ -129,6 +166,22 @@ export function ExecutiveDashboardPage() {
                 <SummaryCard key={card.label} label={card.label} value={card.value} description={card.description} />
               ))}
             </section>
+          )}
+
+          {organizationHealthLevel && (
+            <>
+              {/* --- Organization health dashboard — Phase 6.0 "Analytics Visualization Layer" --- */}
+              <AnalyticsSection
+                title="Organization Health"
+                description="The same organization-wide resource-gap verdict the 'Resource Gap' card above headlines — read as an at-a-glance health gauge, from healthy (balanced or in surplus) through critical (the most severe gap the engine can classify)."
+              >
+                <HealthGauge
+                  level={organizationHealthLevel}
+                  label={RESOURCE_GAP_STATUS_LABELS[data.resourceGap.organizationStatus]}
+                  description={`Organization-wide resource-gap status: ${RESOURCE_GAP_STATUS_LABELS[data.resourceGap.organizationStatus]} — ${data.resourceGap.statusCounts.CRITICAL_SHORTAGE.toLocaleString()} pool(s) currently in critical shortage.`}
+                />
+              </AnalyticsSection>
+            </>
           )}
 
           <nav className="ei-card-grid" aria-label="Executive intelligence views">

@@ -246,6 +246,15 @@
   font-weight: 700;
 }
 
+/* --- Analytics — Phase 6.0 "Analytics Visualization Layer" --- */
+
+.dashboard-home__analytics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
 /* --- Quick navigation --- */
 
 .dashboard-home__cards {

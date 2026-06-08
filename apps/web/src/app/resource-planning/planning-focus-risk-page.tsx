@@ -1,6 +1,17 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { DataTable, DataTableColumn, EmptyState, ErrorState, LoadingState, StatusBadge, toneForPlanningFocusRisk } from '@pwip/command-components';
+import {
+  AnalyticsSection,
+  DataTable,
+  DataTableColumn,
+  DonutChart,
+  DonutChartSlice,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  StatusBadge,
+  toneForPlanningFocusRisk,
+} from '@pwip/command-components';
 import { PlanningFocusRisk, PlanningFocusRiskLevel, useResourcePlanning } from './resource-planning-context';
 import { useQueryResource } from '../organization-query/use-query-resource';
 import './resource-planning-page.css';
@@ -90,6 +101,32 @@ export function PlanningFocusRiskPage() {
     [],
   );
 
+  /**
+   * Phase 6.0 "Analytics Visualization Layer" — "Planning risk distribution"
+   * the spec names verbatim, reshaped from the SAME closed `RISK_SORT_ORDER`
+   * (`SEVERE → ELEVATED → WATCH`) census the table's "Risk" column already
+   * classifies every row into — every pool ON THIS PAGE is, by the report's
+   * own membership rule, in exactly one of these three escalating tiers (no
+   * "no risk" band exists here; see `PlanningFocusRiskLevel`'s "absence is the
+   * verdict" framing this page's header restates), so a tally is a verbatim
+   * reshape. Iterated in the SAME most-severe-first order the table sorts by
+   * default, toned via the SAME `toneForPlanningFocusRisk` lookup its
+   * `<StatusBadge>` uses — one vocabulary, read identically in both places.
+   */
+  const riskDistributionSlices = useMemo<DonutChartSlice[]>(() => {
+    if (!data) return [];
+    const counts = new Map<PlanningFocusRiskLevel, number>();
+    for (const pool of data.pools) {
+      counts.set(pool.riskClassification, (counts.get(pool.riskClassification) ?? 0) + 1);
+    }
+    return RISK_SORT_ORDER.filter((level) => (counts.get(level) ?? 0) > 0).map((level) => ({
+      id: level,
+      label: RISK_LABELS[level],
+      value: counts.get(level) ?? 0,
+      tone: toneForPlanningFocusRisk(level),
+    }));
+  }, [data]);
+
   return (
     <div className="rp-page">
       <Link to="/resource-planning" className="rp-page__back">
@@ -116,18 +153,33 @@ export function PlanningFocusRiskPage() {
       )}
 
       {!isLoading && !error && data && data.pools.length > 0 && (
-        <DataTable<PlanningFocusRisk>
-          caption="Pools short on planning-focus headcount"
-          columns={columns}
-          rows={data.pools}
-          getRowKey={(row) => row.poolId}
-          filterAccessor={(row) => `${row.poolName} ${row.poolCode} ${row.zic?.name ?? ''} ${RISK_LABELS[row.riskClassification]}`}
-          filterPlaceholder="Filter by pool name, code, ZIC, or risk…"
-          initialSortKey="severity"
-          initialSortDirection="desc"
-          emptyTitle="No pools match"
-          emptyDescription="Try a different filter."
-        />
+        <>
+          {/* --- Planning risk distribution — Phase 6.0 "Analytics Visualization Layer" --- */}
+          <AnalyticsSection
+            title="Planning Risk Distribution"
+            description="Every pool on this page, tallied by its risk tier — the same three-value escalation census the table's 'Risk' column classifies each row into, by share of every pool currently short on planning-focus headcount."
+          >
+            <DonutChart
+              data={riskDistributionSlices}
+              centerLabel="Pools"
+              emptyTitle="No pools to chart"
+              emptyDescription="Once a pool falls short on planning-focus headcount, its risk mix will chart here."
+            />
+          </AnalyticsSection>
+
+          <DataTable<PlanningFocusRisk>
+            caption="Pools short on planning-focus headcount"
+            columns={columns}
+            rows={data.pools}
+            getRowKey={(row) => row.poolId}
+            filterAccessor={(row) => `${row.poolName} ${row.poolCode} ${row.zic?.name ?? ''} ${RISK_LABELS[row.riskClassification]}`}
+            filterPlaceholder="Filter by pool name, code, ZIC, or risk…"
+            initialSortKey="severity"
+            initialSortDirection="desc"
+            emptyTitle="No pools match"
+            emptyDescription="Try a different filter."
+          />
+        </>
       )}
     </div>
   );

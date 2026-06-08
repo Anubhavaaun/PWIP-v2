@@ -1,6 +1,19 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { DataTable, DataTableColumn, EmptyState, ErrorState, LoadingState, StatusBadge, SummaryCard, toneForTransferStatus } from '@pwip/command-components';
+import {
+  AnalyticsSection,
+  BarComparisonChart,
+  BarComparisonEntry,
+  ChartTone,
+  DataTable,
+  DataTableColumn,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  StatusBadge,
+  SummaryCard,
+  toneForTransferStatus,
+} from '@pwip/command-components';
 import { TRANSFER_AGING_BUCKETS, TransferAgingBucket, TransferAgingEntry, useTransferIntelligence } from './transfer-intelligence-context';
 import { useQueryResource } from '../organization-query/use-query-resource';
 import './transfer-intelligence-page.css';
@@ -31,6 +44,24 @@ const BUCKET_LABELS: Record<TransferAgingBucket, string> = {
   '8-15': '8–15 days',
   '16-30': '16–30 days',
   '30+': '30+ days',
+};
+
+/**
+ * The aging-bucket equivalent of every `toneFor*` helper this domain already
+ * draws on (`toneForTransferStatus` above) — a closed, four-value vocabulary
+ * (`TRANSFER_AGING_BUCKETS`, fixed by the backend's own bucket boundaries) to
+ * tone mapping, narrating the SAME "the longer a request sits, the more it's
+ * worth a second glance" gradient `<SummaryCard>`'s bucket-count grid already
+ * presents in reading order: `positive → info → warning → danger`. No new
+ * threshold is invented here — the four buckets themselves ARE the engine's
+ * own classification; this only assigns the established severity register to
+ * each one's chart color.
+ */
+const AGING_BUCKET_TONES: Record<TransferAgingBucket, ChartTone> = {
+  '0-7': 'positive',
+  '8-15': 'info',
+  '16-30': 'warning',
+  '30+': 'danger',
 };
 
 function formatDateTime(value: string): string {
@@ -113,6 +144,25 @@ export function TransferAgingPage() {
     [],
   );
 
+  /**
+   * Phase 6.0 "Analytics Visualization Layer" — "Aging distribution" the spec
+   * names verbatim, reshaped from the SAME zero-filled `bucketCounts` record
+   * the `<SummaryCard>` grid above already headlines (`TRANSFER_AGING_BUCKETS`
+   * iterated in the SAME fixed reading order, so the chart's bars line up
+   * one-to-one with the cards above them), toned by `AGING_BUCKET_TONES`'s
+   * "the older, the more worrying" gradient. No figure is recomputed —
+   * `data.bucketCounts[bucket]` is plotted verbatim.
+   */
+  const agingDistributionEntries = useMemo<BarComparisonEntry[]>(() => {
+    if (!data) return [];
+    return TRANSFER_AGING_BUCKETS.map((bucket) => ({
+      id: bucket,
+      label: BUCKET_LABELS[bucket],
+      value: data.bucketCounts[bucket],
+      tone: AGING_BUCKET_TONES[bucket],
+    }));
+  }, [data]);
+
   return (
     <div className="ti-page">
       <Link to="/transfer-intelligence" className="ti-page__back">
@@ -150,6 +200,20 @@ export function TransferAgingPage() {
               />
             ))}
           </section>
+
+          {/* --- Aging distribution — Phase 6.0 "Analytics Visualization Layer" --- */}
+          <AnalyticsSection
+            title="Aging Distribution"
+            description="The same bucket counts the cards above headline, ranked from freshest to most overdue — colored on the same 'the longer it sits, the more it's worth a second glance' gradient."
+          >
+            <BarComparisonChart
+              data={agingDistributionEntries}
+              layout="vertical"
+              valueFormatter={(value) => `${value.toLocaleString()} ${value === 1 ? 'request' : 'requests'}`}
+              emptyTitle="No active requests to chart"
+              emptyDescription="Once active requests exist, their age distribution will chart here."
+            />
+          </AnalyticsSection>
 
           <DataTable<TransferAgingEntry>
             caption="Active transfer requests by age"

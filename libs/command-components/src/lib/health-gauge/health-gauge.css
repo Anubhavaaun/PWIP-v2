@@ -1,0 +1,94 @@
+/*
+ * <HealthGauge> — Phase 6.0 styling.
+ *
+ * Unlike its five siblings, this wrapper renders its OWN inline SVG rather
+ * than a Recharts figure — see the component header for the documented
+ * "genuine architectural conflict" this is the spec's named exception for
+ * (no gauge primitive exists in Recharts, and a needle-and-bands shape is not
+ * expressible through its pie/bar geometry without fighting the library more
+ * than hand-rolled arcs cost). This sheet styles the surrounding shell, the
+ * caption, and the four-tier legend beneath the dial — the SAME register
+ * `<HealthIndicator>`'s sheet establishes for its own meter segments, restated
+ * here for a dial rather than a row.
+ */
+
+.command-health-gauge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.command-health-gauge__dial {
+  width: 100%;
+  max-width: 16rem;
+}
+
+.command-health-gauge__readout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.125rem;
+  text-align: center;
+  margin-top: -2.25rem;
+}
+
+.command-health-gauge__label {
+  font-size: 1.0625rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--command-color-text, #1f2933);
+}
+
+.command-health-gauge__score {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+.command-health-gauge__description {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--command-color-muted, #5f6b7a);
+  text-align: center;
+}
+
+/* --- Legend — restates `<HealthIndicator>`'s closed four-tier vocabulary as a horizontal key beneath the dial --- */
+
+.command-health-gauge__legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.375rem 0.875rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.command-health-gauge__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+.command-health-gauge__legend-swatch {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 9999px;
+  flex: 0 0 auto;
+}
+
+.command-health-gauge__legend-item--active {
+  font-weight: 700;
+  color: var(--command-color-text, #1f2933);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .command-health-gauge__needle {
+    transition: transform 320ms ease;
+  }
+}

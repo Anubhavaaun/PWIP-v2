@@ -1,8 +1,11 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AnalyticsSection,
   DataTable,
   DataTableColumn,
+  DonutChart,
+  DonutChartSlice,
   EmptyState,
   ErrorState,
   LoadingState,
@@ -113,6 +116,31 @@ export function WorkforceReportPage() {
   );
 
   const report = envelope?.report ?? null;
+
+  /**
+   * Phase 6.0 "Analytics Visualization Layer" — "Printable analytics
+   * sections" the spec names verbatim, reshaped from the EXACT same
+   * `WORKFORCE_PRESSURE_LEVELS` tally the `er-bar-list` census just below
+   * already computes (`report.pressureDistribution.pools.filter((pool) =>
+   * pool.pressure === pressure).length`, restated verbatim — not recomputed),
+   * toned via the SAME `toneForWorkforcePressure` lookup that list's
+   * `<StatusBadge>`s use. `<AnalyticsSection>` is this phase's "printable
+   * analytics section" wrapper — every chart in this layer already renders
+   * inside one; this report simply carries that same wrapper into an
+   * exportable document, exactly as `ExecutiveSummaryReportPage`'s "Executive
+   * Scorecard" does for its own gauge a report over.
+   */
+  const pressureDistributionSlices = useMemo<DonutChartSlice[]>(() => {
+    if (!report) return [];
+    return WORKFORCE_PRESSURE_LEVELS.filter(
+      (pressure) => report.pressureDistribution.pools.filter((pool) => pool.pressure === pressure).length > 0,
+    ).map((pressure) => ({
+      id: pressure,
+      label: PRESSURE_LABELS[pressure],
+      value: report.pressureDistribution.pools.filter((pool) => pool.pressure === pressure).length,
+      tone: toneForWorkforcePressure(pressure),
+    }));
+  }, [report]);
 
   const pressureColumns = useMemo<DataTableColumn<WorkforcePressure>[]>(
     () => [
@@ -293,6 +321,19 @@ export function WorkforceReportPage() {
                   })}
                 </ul>
               </section>
+
+              {/* --- Printable analytics section — Phase 6.0 "Analytics Visualization Layer" --- */}
+              <AnalyticsSection
+                title="Workforce Pressure Distribution (Chart)"
+                description="The same four-tier pressure census the bar list above tallies — by share of every pool in this report, in the same most-severe-first reading order and severity tones."
+              >
+                <DonutChart
+                  data={pressureDistributionSlices}
+                  centerLabel="Pools"
+                  emptyTitle="No pools to chart"
+                  emptyDescription="Once employee pools exist, their pressure mix will chart here."
+                />
+              </AnalyticsSection>
 
               <section className="er-card" aria-label="Workforce pressure by pool">
                 <h2 className="er-card__title">Workforce Pressure by Pool</h2>

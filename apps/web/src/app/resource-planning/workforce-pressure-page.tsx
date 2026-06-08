@@ -1,6 +1,18 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { DataTable, DataTableColumn, EmptyState, ErrorState, LoadingState, StatusBadge, toneForResourceGapStatus, toneForWorkforcePressure } from '@pwip/command-components';
+import {
+  AnalyticsSection,
+  DataTable,
+  DataTableColumn,
+  DonutChart,
+  DonutChartSlice,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  StatusBadge,
+  toneForResourceGapStatus,
+  toneForWorkforcePressure,
+} from '@pwip/command-components';
 import { WORKFORCE_PRESSURE_LEVELS, WorkforcePressure, WorkforcePressureLevel, useResourcePlanning } from './resource-planning-context';
 import { useQueryResource } from '../organization-query/use-query-resource';
 import './resource-planning-page.css';
@@ -110,6 +122,33 @@ export function WorkforcePressurePage() {
     [],
   );
 
+  /**
+   * Phase 6.0 "Analytics Visualization Layer" — "Workforce pressure
+   * distribution" the spec names verbatim, reshaped from the SAME closed
+   * `WORKFORCE_PRESSURE_LEVELS` census the table's "Pressure" column already
+   * classifies every pool into (this page is, by its own header's framing,
+   * "a CENSUS surface" — every pool lands in exactly one tier, so a tally
+   * across that fixed four-value vocabulary is a verbatim reshape, not a new
+   * computation). Iterated in the SAME "most severe first" canonical order
+   * `WORKFORCE_PRESSURE_LEVELS` declares (and `PRESSURE_SORT_ORDER` already
+   * sorts the table by), toned via the SAME `toneForWorkforcePressure` lookup
+   * the table's `<StatusBadge>` uses — one vocabulary, one severity gradient,
+   * read identically in both places.
+   */
+  const pressureDistributionSlices = useMemo<DonutChartSlice[]>(() => {
+    if (!data) return [];
+    const counts = new Map<WorkforcePressureLevel, number>();
+    for (const pool of data.pools) {
+      counts.set(pool.pressure, (counts.get(pool.pressure) ?? 0) + 1);
+    }
+    return WORKFORCE_PRESSURE_LEVELS.filter((level) => (counts.get(level) ?? 0) > 0).map((level) => ({
+      id: level,
+      label: PRESSURE_LABELS[level],
+      value: counts.get(level) ?? 0,
+      tone: toneForWorkforcePressure(level),
+    }));
+  }, [data]);
+
   return (
     <div className="rp-page">
       <Link to="/resource-planning" className="rp-page__back">
@@ -138,18 +177,33 @@ export function WorkforcePressurePage() {
       )}
 
       {!isLoading && !error && data && data.pools.length > 0 && (
-        <DataTable<WorkforcePressure>
-          caption="Workforce pressure by employee pool"
-          columns={columns}
-          rows={data.pools}
-          getRowKey={(row) => row.poolId}
-          filterAccessor={(row) => `${row.poolName} ${row.poolCode} ${row.zic?.name ?? ''} ${PRESSURE_LABELS[row.pressure]}`}
-          filterPlaceholder="Filter by pool name, code, ZIC, or pressure…"
-          initialSortKey="pressure"
-          initialSortDirection="asc"
-          emptyTitle="No pools match"
-          emptyDescription="Try a different filter."
-        />
+        <>
+          {/* --- Workforce pressure distribution — Phase 6.0 "Analytics Visualization Layer" --- */}
+          <AnalyticsSection
+            title="Workforce Pressure Distribution"
+            description="Every pool on this page, tallied by its pressure tier — the same four-value census the table's 'Pressure' column classifies each row into, by share of the whole organization."
+          >
+            <DonutChart
+              data={pressureDistributionSlices}
+              centerLabel="Pools"
+              emptyTitle="No pools to chart"
+              emptyDescription="Once employee pools exist, their pressure mix will chart here."
+            />
+          </AnalyticsSection>
+
+          <DataTable<WorkforcePressure>
+            caption="Workforce pressure by employee pool"
+            columns={columns}
+            rows={data.pools}
+            getRowKey={(row) => row.poolId}
+            filterAccessor={(row) => `${row.poolName} ${row.poolCode} ${row.zic?.name ?? ''} ${PRESSURE_LABELS[row.pressure]}`}
+            filterPlaceholder="Filter by pool name, code, ZIC, or pressure…"
+            initialSortKey="pressure"
+            initialSortDirection="asc"
+            emptyTitle="No pools match"
+            emptyDescription="Try a different filter."
+          />
+        </>
       )}
     </div>
   );

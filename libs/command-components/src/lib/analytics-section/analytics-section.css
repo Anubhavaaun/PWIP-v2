@@ -1,0 +1,84 @@
+/*
+ * <AnalyticsSection> — Phase 6.0 "Analytics Visualization Layer" styling.
+ *
+ * The SAME `*-card` shell every `pi-card`/`ti-card`/`rg-card`/`rp-card`/
+ * `er-card` sheet hand-writes per phase — restated ONE level up, as a shared
+ * primitive, because every Phase 6.0 chart lands inside one of these on every
+ * touched surface (a "one phase, one prefix" restatement would mean six
+ * near-identical card shells; this is the point where that duplication
+ * stopped paying for itself and graduated into `@pwip/command-components`).
+ * Same `--command-*` tokens, same hover lift, same responsive collapse.
+ */
+
+.command-analytics-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.375rem 1.5rem;
+  border-radius: var(--radius-lg, 0.875rem);
+  border: 1px solid var(--command-color-border, #d8dee6);
+  background: var(--command-color-surface, #fff);
+  box-shadow: var(--shadow-xs, 0 1px 2px rgba(15, 23, 42, 0.04));
+  transition: box-shadow 140ms ease, border-color 140ms ease;
+}
+
+.command-analytics-section:hover {
+  box-shadow: var(--shadow-sm, 0 4px 12px rgba(20, 29, 64, 0.06));
+}
+
+.command-analytics-section__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.875rem;
+  flex-wrap: wrap;
+}
+
+.command-analytics-section__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1875rem;
+  min-width: 0;
+}
+
+.command-analytics-section__title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: var(--command-color-text, #1f2933);
+}
+
+.command-analytics-section__description {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+.command-analytics-section__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.command-analytics-section__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+/* --- Multi-chart layout — sections that host more than one chart side by side --- */
+
+.command-analytics-section__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+@media (max-width: 40rem) {
+  .command-analytics-section {
+    padding: 1rem 1.125rem;
+  }
+}

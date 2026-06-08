@@ -1,7 +1,20 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { DataTable, DataTableColumn, EmptyState, ErrorState, LoadingState, StatusBadge, toneForResourceGapStatus } from '@pwip/command-components';
-import { PoolResourceGap, useResourceGap } from './resource-gap-context';
+import {
+  AnalyticsSection,
+  ChartTone,
+  DataTable,
+  DataTableColumn,
+  EmptyState,
+  ErrorState,
+  HeatmapAxisEntry,
+  HeatmapCell,
+  HeatmapGrid,
+  LoadingState,
+  StatusBadge,
+  toneForResourceGapStatus,
+} from '@pwip/command-components';
+import { GapDirection, PoolResourceGap, useResourceGap } from './resource-gap-context';
 import { useQueryResource } from '../organization-query/use-query-resource';
 import './resource-gap-page.css';
 
@@ -42,6 +55,35 @@ const STATUS_LABELS: Record<string, string> = {
 
 function statusLabel(status: string): string {
   return STATUS_LABELS[status] ?? status;
+}
+
+/**
+ * The fixed three-dimension column axis every row's `gap` breaks down into —
+ * "Resource shortage maps are naturally pool-by-resource-dimension grids"
+ * `<HeatmapGrid>`'s own header names verbatim as the EXACT shape this page's
+ * `PoolResourceGap.gap` triple (`headcountGap`/`planningFocusHeadcountGap`/
+ * `utilizationCapacityGap`) already is — a closed, backend-fixed vocabulary,
+ * never a derived category.
+ */
+const SHORTAGE_DIMENSION_COLUMNS: HeatmapAxisEntry[] = [
+  { id: 'headcount', label: 'Headcount' },
+  { id: 'planning-focus', label: 'Planning-Focus' },
+  { id: 'capacity', label: 'Utilization Capacity' },
+];
+
+/**
+ * Restates each dimension's own `GapDirection` — the SAME closed three-value
+ * vocabulary `gapToneClass`/`formatCapacityGap` already key off of on
+ * `PoolGapAnalysisPage`/this page — in the `ChartTone` register a heatmap
+ * cell needs: `SHORTAGE` reads `danger` (the worrying direction this entire
+ * page is scoped around), `SURPLUS` reads `positive` (a dimension bucking the
+ * pool's overall critical trend — worth noticing), `BALANCED` reads `neutral`.
+ * No new threshold is invented; `direction` is the engine's own verdict.
+ */
+function toneForGapDirection(direction: GapDirection): ChartTone {
+  if (direction === 'SHORTAGE') return 'danger';
+  if (direction === 'SURPLUS') return 'positive';
+  return 'neutral';
 }
 
 function formatCapacityGap(value: number): string {
@@ -103,6 +145,47 @@ export function CriticalShortagesPage() {
     [],
   );
 
+  /**
+   * Phase 6.0 "Analytics Visualization Layer" — "Critical shortage heatmap"
+   * the spec names verbatim, reshaped from the SAME `pools[].gap` triple the
+   * table's "Headcount"/"Utilization Capacity" columns already render —
+   * one row per critical pool, one column per gap dimension, each cell the
+   * dimension's own shortfall MAGNITUDE (`Math.abs`, a presentational
+   * "how big is this number" framing — the same one `formatCapacityGap`
+   * applies a few lines up, for the identical "this page's premise already
+   * names the direction" reason its own comment documents) toned by that
+   * SAME dimension's own `gapDirection`. No figure is recomputed; every
+   * number plotted is `pool.gap.*Gap` read verbatim.
+   */
+  const shortageHeatmapRows = useMemo<HeatmapAxisEntry[]>(() => {
+    if (!data) return [];
+    return data.pools.map((pool) => ({ id: pool.poolId, label: pool.poolName }));
+  }, [data]);
+
+  const shortageHeatmapCells = useMemo<HeatmapCell[]>(() => {
+    if (!data) return [];
+    return data.pools.flatMap((pool) => [
+      {
+        rowId: pool.poolId,
+        columnId: 'headcount',
+        value: Math.abs(pool.gap.headcountGap),
+        tone: toneForGapDirection(pool.gap.headcountGapDirection),
+      },
+      {
+        rowId: pool.poolId,
+        columnId: 'planning-focus',
+        value: Math.abs(pool.gap.planningFocusHeadcountGap),
+        tone: toneForGapDirection(pool.gap.planningFocusHeadcountGapDirection),
+      },
+      {
+        rowId: pool.poolId,
+        columnId: 'capacity',
+        value: Math.abs(pool.gap.utilizationCapacityGap),
+        tone: toneForGapDirection(pool.gap.utilizationCapacityGapDirection),
+      },
+    ]);
+  }, [data]);
+
   return (
     <div className="rg-page">
       <Link to="/resource-gap" className="rg-page__back">
@@ -130,18 +213,35 @@ export function CriticalShortagesPage() {
       )}
 
       {!isLoading && !error && data && data.pools.length > 0 && (
-        <DataTable<PoolResourceGap>
-          caption="Pools in critical shortage"
-          columns={columns}
-          rows={data.pools}
-          getRowKey={(row) => row.poolId}
-          filterAccessor={(row) => `${row.poolName} ${row.poolCode} ${row.zic?.name ?? ''}`}
-          filterPlaceholder="Filter by pool name, code, or ZIC…"
-          initialSortKey="capacity"
-          initialSortDirection="asc"
-          emptyTitle="No pools match"
-          emptyDescription="Try a different filter."
-        />
+        <>
+          {/* --- Critical shortage heatmap — Phase 6.0 "Analytics Visualization Layer" --- */}
+          <AnalyticsSection
+            title="Critical Shortage Heatmap"
+            description="Every pool on this page, by gap dimension — each cell is that dimension's own shortfall magnitude (or surplus, where one dimension bucks the pool's overall critical trend), in the same direction-toned read the table's gap figures already give."
+          >
+            <HeatmapGrid
+              rows={shortageHeatmapRows}
+              columns={SHORTAGE_DIMENSION_COLUMNS}
+              cells={shortageHeatmapCells}
+              valueFormatter={(value) => value.toLocaleString()}
+              emptyTitle="No critical shortages to map"
+              emptyDescription="Once a pool crosses into critical shortage, its gap breakdown will map here."
+            />
+          </AnalyticsSection>
+
+          <DataTable<PoolResourceGap>
+            caption="Pools in critical shortage"
+            columns={columns}
+            rows={data.pools}
+            getRowKey={(row) => row.poolId}
+            filterAccessor={(row) => `${row.poolName} ${row.poolCode} ${row.zic?.name ?? ''}`}
+            filterPlaceholder="Filter by pool name, code, or ZIC…"
+            initialSortKey="capacity"
+            initialSortDirection="asc"
+            emptyTitle="No pools match"
+            emptyDescription="Try a different filter."
+          />
+        </>
       )}
     </div>
   );

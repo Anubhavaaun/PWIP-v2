@@ -1,6 +1,18 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { DataTable, DataTableColumn, EmptyState, ErrorState, LoadingState, StatusBadge, SummaryCard, toneForTransferStatus } from '@pwip/command-components';
+import {
+  AnalyticsSection,
+  BarComparisonChart,
+  BarComparisonEntry,
+  DataTable,
+  DataTableColumn,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  StatusBadge,
+  SummaryCard,
+  toneForTransferStatus,
+} from '@pwip/command-components';
 import {
   TRANSFER_AGING_BUCKETS,
   TransferAgingBucket,
@@ -124,6 +136,31 @@ export function TransferReportPage() {
   const sourceColumns = useMemo<DataTableColumn<TransferFlowEntry>[]>(() => flowColumns('source'), []);
   const destinationColumns = useMemo<DataTableColumn<TransferFlowEntry>[]>(() => flowColumns('destination'), []);
 
+  /**
+   * Phase 6.0 "Analytics Visualization Layer" — "Trend summaries" the spec
+   * names verbatim, reshaped from the EXACT same `topSourcePools` cut the
+   * "Top Source Pools" table just below already renders and ranks by
+   * `totalRequests` (`sortAccessor: (row) => row.totalRequests` in
+   * `flowColumns` above) — this report's own `transferTrends` read, plotted
+   * one-for-one as bars instead of table rows. No figure is recomputed —
+   * `entry.totalRequests` is the same bounded, ranked cut `TransferTrends`
+   * already carries (see that type's "no silent caps; carry the unbounded
+   * total alongside the bounded list" framing this page's header restates).
+   * Toned `accent` uniformly — every entry here already earned its place by
+   * ranking; no further severity gradient is invented over a plain volume
+   * count (mirrors `BalancingOpportunitiesPage`'s identical "every bar here
+   * is, by this report's own membership rule, worth a look" judgment).
+   */
+  const sourcePoolTrendEntries = useMemo<BarComparisonEntry[]>(() => {
+    if (!report) return [];
+    return report.transferTrends.topSourcePools.map((entry) => ({
+      id: entry.poolId,
+      label: entry.poolName,
+      value: entry.totalRequests,
+      tone: 'accent' as const,
+    }));
+  }, [report]);
+
   return (
     <div className="er-page">
       <Link to="/executive-reporting" className="er-page__back">
@@ -204,6 +241,20 @@ export function TransferReportPage() {
                   ))}
                 </section>
               </section>
+
+              {/* --- Trend summary — Phase 6.0 "Analytics Visualization Layer" --- */}
+              <AnalyticsSection
+                title="Transfer Trend Summary"
+                description="The same ranked source-pool cut the table just below carries — by total request volume, longest bar first."
+              >
+                <BarComparisonChart
+                  data={sourcePoolTrendEntries}
+                  layout="horizontal"
+                  valueFormatter={(value) => `${value.toLocaleString()} ${value === 1 ? 'request' : 'requests'}`}
+                  emptyTitle="No source-pool activity to chart"
+                  emptyDescription="Once transfer requests move employees out of a pool, its volume will chart here."
+                />
+              </AnalyticsSection>
 
               <section className="er-card" aria-label="Transfer trends — source pools">
                 <h2 className="er-card__title">Top Source Pools</h2>

@@ -3,11 +3,18 @@ import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCard,
+  AnalyticsSection,
+  BarComparisonChart,
+  BarComparisonEntry,
+  DonutChart,
+  DonutChartSlice,
   EmptyState,
   ErrorState,
   ExecutiveKpiCard,
   HealthIndicator,
   HealthLevel,
+  LineTrendChart,
+  LineTrendSeries,
   LoadingState,
   StatusBadge,
   SummaryCard,
@@ -250,6 +257,53 @@ export function DashboardHome() {
 
   const topAlerts = useMemo(() => alertsReport?.alerts.slice(0, 4) ?? [], [alertsReport]);
 
+  /**
+   * Phase 6.0 "Analytics Visualization Layer" — chart-ready transforms of the
+   * SAME six fetches this page already performs. Every derivation below is a
+   * presentational reshaping only (a label/value pairing, a sort, a slice, a
+   * two-way split of an already-computed boolean census) — the SAME posture
+   * `averagePoolUtilization`/`overallocatedCount` above already establish for
+   * this page's KPI cards, generalized to the shapes `<LineTrendChart>`,
+   * `<BarComparisonChart>`, and `<DonutChart>` accept. No business calculation
+   * is introduced; nothing here could disagree with the figures already on
+   * this page, because they are read from the exact same source values.
+   */
+  const utilizationTrendSeries = useMemo<LineTrendSeries[]>(() => {
+    if (!utilization || utilization.sbgs.length === 0) return [];
+    return [
+      {
+        id: 'sbg-utilization',
+        label: 'Utilization %',
+        points: utilization.sbgs.map((sbg) => ({ x: sbg.name, y: sbg.utilizationPercent })),
+      },
+    ];
+  }, [utilization]);
+
+  const poolCapacityEntries = useMemo<BarComparisonEntry[]>(
+    () =>
+      [...pools]
+        .sort((a, b) => b.averageUtilizationPercent - a.averageUtilizationPercent)
+        .slice(0, 8)
+        .map((pool) => ({ id: pool.poolId, label: pool.poolName, value: pool.averageUtilizationPercent })),
+    [pools],
+  );
+
+  const workforceAllocationSlices = useMemo<DonutChartSlice[]>(() => {
+    if (employees.length === 0) return [];
+    return [
+      { id: 'within-capacity', label: 'Within Capacity', value: employees.length - overallocatedCount, tone: 'positive' },
+      { id: 'overallocated', label: 'Overallocated', value: overallocatedCount, tone: 'warning' },
+    ];
+  }, [employees, overallocatedCount]);
+
+  const alertSeveritySlices = useMemo<DonutChartSlice[]>(() => {
+    if (!alertsReport) return [];
+    return [
+      { id: 'critical', label: 'Critical', value: alertsReport.totalCritical, tone: 'danger' },
+      { id: 'warning', label: 'Warning', value: alertsReport.totalWarning, tone: 'warning' },
+    ];
+  }, [alertsReport]);
+
   const greetingName = user?.username ?? 'there';
 
   return (
@@ -434,6 +488,86 @@ export function DashboardHome() {
         {!planningLoading && !planningError && planningOutlook && (
           <PlanningOutlookPreview outlook={planningOutlook} />
         )}
+      </section>
+
+      {/* --- Visual insights — Phase 6.0 "Analytics Visualization Layer" --- */}
+      <section className="dashboard-home__section" aria-labelledby="dashboard-analytics">
+        <h2 className="dashboard-home__section-title" id="dashboard-analytics">
+          Visual Insights
+        </h2>
+        <p className="dashboard-home__section-note">
+          The same headline figures already on this page, charted — utilization across the
+          organization's business groups, the busiest pools, how the workforce splits between
+          within-capacity and overallocated, and the alert feed's own critical/warning balance.
+          Nothing plotted here is computed anew; every figure is read from the fetch that already
+          powers the section above it.
+        </p>
+        <div className="dashboard-home__analytics-grid">
+          <AnalyticsSection
+            title="Utilization Across Business Groups"
+            description="Each Strategic Business Group's utilization, side by side — the same roll-up the hero stats summarize at the organization level."
+          >
+            {utilizationLoading && <LoadingState label="Loading utilization…" />}
+            {!utilizationLoading && utilizationError && <ErrorState message={utilizationError} />}
+            {!utilizationLoading && !utilizationError && (
+              <LineTrendChart
+                series={utilizationTrendSeries}
+                valueFormatter={formatPercent}
+                emptyTitle="No SBG utilization to chart"
+                emptyDescription="Once Strategic Business Groups carry employees, their utilization will plot here."
+              />
+            )}
+          </AnalyticsSection>
+
+          <AnalyticsSection
+            title="Pool Capacity Comparison"
+            description="The busiest pools by average utilization — the same roster Pool Capacity tracks in full."
+          >
+            {poolsLoading && <LoadingState label="Loading pool capacity…" />}
+            {!poolsLoading && poolsError && <ErrorState message={poolsError} />}
+            {!poolsLoading && !poolsError && (
+              <BarComparisonChart
+                data={poolCapacityEntries}
+                layout="horizontal"
+                valueFormatter={formatPercent}
+                emptyTitle="No pools to compare yet"
+                emptyDescription="Once employee pools carry capacity figures, the busiest will rank here."
+              />
+            )}
+          </AnalyticsSection>
+
+          <AnalyticsSection
+            title="Workforce Allocation Distribution"
+            description="How the organization's people split between those within capacity and those carrying an overallocation flag — the same census the KPI above headlines."
+          >
+            {employeesLoading && <LoadingState label="Loading workforce allocation…" />}
+            {!employeesLoading && employeesError && <ErrorState message={employeesError} />}
+            {!employeesLoading && !employeesError && (
+              <DonutChart
+                data={workforceAllocationSlices}
+                centerLabel="Employees"
+                emptyTitle="No workforce allocation to chart"
+                emptyDescription="Once employees carry allocation figures, their within-capacity / overallocated split will chart here."
+              />
+            )}
+          </AnalyticsSection>
+
+          <AnalyticsSection
+            title="Executive Alert Severity"
+            description="The same critical/warning split the alert feed above tallies — by severity, organization-wide."
+          >
+            {alertsLoading && <LoadingState label="Loading alert severity…" />}
+            {!alertsLoading && alertsError && <ErrorState message={alertsError} />}
+            {!alertsLoading && !alertsError && (
+              <DonutChart
+                data={alertSeveritySlices}
+                centerLabel="Open alerts"
+                emptyTitle="No open alerts to chart"
+                emptyDescription="Once a pool meets a cross-domain alert condition, its severity split will chart here."
+              />
+            )}
+          </AnalyticsSection>
+        </div>
       </section>
 
       {/* --- Quick navigation — preserved from the original layout --- */}

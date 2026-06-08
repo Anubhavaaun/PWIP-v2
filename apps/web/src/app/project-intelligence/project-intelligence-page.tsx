@@ -1,8 +1,15 @@
 import { useCallback, useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
+  AnalyticsSection,
+  BarComparisonChart,
+  BarComparisonEntry,
+  DonutChart,
+  DonutChartSlice,
   EmptyState,
   ErrorState,
+  HealthGauge,
+  HealthGaugeLevel,
   LoadingState,
   StatusBadge,
   SummaryCard,
@@ -79,6 +86,11 @@ function formatCurrency(value: string | null, currency: string): string {
   return `${currency} ${numeric.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+/** The chart-axis counterpart to `formatCurrency` — same `"<currency> <number>"` shape, minus the decimal places a compact axis tick has no room for (the figure is still exact; only its DISPLAY precision narrows, the same "caller formats for the surface it renders on" latitude `<SummaryCard>`'s `value` documents). Takes a plain `number` because `<BarComparisonChart>` plots numeric `value`s, not the `Prisma.Decimal`-as-string wire shape `formatCurrency` exists to parse. */
+function formatCurrencyAxisValue(value: number, currency: string): string {
+  return `${currency} ${value.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+}
+
 function formatPercent(value: number | null): string {
   if (value === null) {
     return '—';
@@ -92,6 +104,31 @@ function formatScore(value: string | null): string {
   }
   const numeric = Number(value);
   return Number.isNaN(numeric) ? '—' : numeric.toFixed(2);
+}
+
+/**
+ * Translates `IntelligenceScheduleMetric.classification` into the canonical
+ * `<HealthGauge>` four-tier vocabulary — a pure relabeling of a verdict the
+ * `CalculatedMetricsService` already reached, the SAME "closed vocabulary in,
+ * closed vocabulary out" shape `healthLevelForResourceGap` applies on
+ * `DashboardHome` (see that function's header). Mirrors
+ * `toneForScheduleStressClassification`'s identical `positive → info →
+ * warning → danger` gradient one-for-one: `ON_TRACK` ⇒ `healthy`, `LOW_RISK`
+ * ⇒ `watch`, `MEDIUM_RISK` ⇒ `risk`, `HIGH_RISK` ⇒ `critical`.
+ */
+function healthGaugeLevelForScheduleStress(classification: string | null): HealthGaugeLevel {
+  switch (classification?.toUpperCase()) {
+    case 'ON_TRACK':
+      return 'healthy';
+    case 'LOW_RISK':
+      return 'watch';
+    case 'MEDIUM_RISK':
+      return 'risk';
+    case 'HIGH_RISK':
+      return 'critical';
+    default:
+      return 'watch';
+  }
 }
 
 function describeMilestoneTiming(milestone: IntelligenceMilestone): string {
@@ -309,6 +346,65 @@ export function ProjectIntelligencePage() {
 
   const summaryCards = useMemo(() => (data ? buildSummaryCards(data) : []), [data]);
 
+  /**
+   * Phase 6.0 "Analytics Visualization Layer" — chart-ready transforms of the
+   * SAME `ProjectIntelligenceSummary` this page already renders as cards/
+   * lists/timelines above. Each derivation is a presentational reshaping
+   * only: a status tally (the identical "count rows by their own status
+   * field" shape `ResourceGapSummary.statusCounts` computes server-side,
+   * performed here client-side ONLY for chart geometry — the counts a
+   * reviewer could equally reach by counting `<StatusBadge>`s in the
+   * Milestones list above), a closed-vocabulary relabeling (the SAME
+   * `healthGaugeLevelForScheduleStress` gradient `toneForScheduleStressClassification`
+   * already draws), and a label/value pairing of the financial record's own
+   * `budgetedCost`/`actualCost` fields, colored by the SAME `variance` sign
+   * the Financial card's own suffix already displays. No business figure is
+   * recomputed; every number plotted below is read verbatim from `data`.
+   */
+  const milestoneProgressSlices = useMemo<DonutChartSlice[]>(() => {
+    if (!data || data.milestones.length === 0) return [];
+    const counts = new Map<string, number>();
+    for (const milestone of data.milestones) {
+      counts.set(milestone.status, (counts.get(milestone.status) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).map(([status, count]) => ({
+      id: status,
+      label: status.replace(/_/g, ' '),
+      value: count,
+      tone: toneForMilestoneStatus(status),
+    }));
+  }, [data]);
+
+  const budgetComparisonEntries = useMemo<BarComparisonEntry[]>(() => {
+    if (!data?.financial) return [];
+    const { financial } = data;
+    const budgeted = Number(financial.budgetedCost);
+    if (Number.isNaN(budgeted)) return [];
+
+    const entries: BarComparisonEntry[] = [
+      { id: 'budgeted', label: 'Budgeted Cost', value: budgeted, tone: 'accent' },
+    ];
+
+    if (financial.actualCost !== null) {
+      const actual = Number(financial.actualCost);
+      if (!Number.isNaN(actual)) {
+        const overBudget = financial.variance !== null && Number(financial.variance) > 0;
+        entries.push({ id: 'actual', label: 'Actual Cost', value: actual, tone: overBudget ? 'danger' : 'positive' });
+      }
+    }
+
+    if (financial.contractValue !== null) {
+      const contract = Number(financial.contractValue);
+      if (!Number.isNaN(contract)) {
+        entries.push({ id: 'contract', label: 'Contract Value', value: contract, tone: 'info' });
+      }
+    }
+
+    return entries;
+  }, [data]);
+
+  const budgetCurrency = data?.financial?.currency ?? 'INR';
+
   return (
     <div className="pi-page">
       <Link to="/organization/project-staffing" className="pi-page__back">
@@ -344,6 +440,55 @@ export function ProjectIntelligencePage() {
           <div className="pi-card-grid">
             <FinancialCard financial={data.financial} />
             <ScheduleStressCard scheduleMetric={data.scheduleMetric} />
+          </div>
+
+          {/* --- Visual insights — Phase 6.0 "Analytics Visualization Layer" --- */}
+          <div className="pi-card-grid" aria-label="Visual insights">
+            <AnalyticsSection
+              title="Milestone Progress"
+              description="The same milestone roster below, by status — how much of the schedule is done, in motion, delayed, or abandoned."
+            >
+              <DonutChart
+                data={milestoneProgressSlices}
+                centerLabel="Milestones"
+                emptyTitle="No milestones to chart"
+                emptyDescription="Once this project records schedule milestones, their status mix will chart here."
+              />
+            </AnalyticsSection>
+
+            <AnalyticsSection
+              title="Schedule Stress"
+              description="The same calculated classification the card beside it badges — translated onto the shared healthy → watch → at risk → critical scale."
+            >
+              {data.scheduleMetric ? (
+                <HealthGauge
+                  level={healthGaugeLevelForScheduleStress(data.scheduleMetric.classification)}
+                  label="Schedule Stress"
+                  description={`${data.scheduleMetric.classification?.replace(/_/g, ' ') ?? 'Unclassified'} · stress score ${formatScore(
+                    data.scheduleMetric.scheduleStressScore,
+                  )} · ${data.scheduleMetric.totalDelayedDays.toLocaleString()} delayed / ${data.scheduleMetric.totalOverdueDays.toLocaleString()} overdue day(s) across ${data.scheduleMetric.totalMilestones.toLocaleString()} milestone(s)`}
+                />
+              ) : (
+                <EmptyState title="Not yet calculated" description="This project's schedule stress has not been calculated yet." />
+              )}
+            </AnalyticsSection>
+
+            <AnalyticsSection
+              title="Budget Variance"
+              description="Budgeted cost against what has actually been incurred (and the contracted value, where recorded) — the same figures the Financial card details, colored by the same over/under-budget read its variance suffix already gives."
+            >
+              {budgetComparisonEntries.length > 0 ? (
+                <BarComparisonChart
+                  data={budgetComparisonEntries}
+                  layout="horizontal"
+                  valueFormatter={(value) => formatCurrencyAxisValue(value, budgetCurrency)}
+                  emptyTitle="No financial figures to compare yet"
+                  emptyDescription="Once this project carries a budgeted cost, its variance will chart here."
+                />
+              ) : (
+                <EmptyState title="No financial record yet" description="This project has not had a financial record created." />
+              )}
+            </AnalyticsSection>
           </div>
 
           <MilestonesCard milestones={data.milestones} />

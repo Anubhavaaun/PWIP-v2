@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { EmptyState, ErrorState, LoadingState, StatusBadge, StatusBadgeTone, SummaryCard } from '@pwip/command-components';
+import { AnalyticsSection, DonutChart, DonutChartSlice, EmptyState, ErrorState, LoadingState, StatusBadge, StatusBadgeTone, SummaryCard } from '@pwip/command-components';
 import { ExecutiveAlert, ExecutiveAlertSeverity, useExecutiveIntelligence } from './executive-intelligence-context';
 import { useQueryResource } from '../organization-query/use-query-resource';
 import './executive-intelligence-page.css';
@@ -66,6 +66,27 @@ export function ExecutiveAlertsPage() {
     ];
   }, [data]);
 
+  /**
+   * Phase 6.0 "Analytics Visualization Layer" — "Executive alert distribution"
+   * the spec names verbatim, reshaped from the SAME zero-filled `{Critical,
+   * Warning}` census the cards above already headline (`data.totalCritical`/
+   * `data.totalWarning` plotted verbatim — no figure is recomputed). Toned via
+   * the SAME local `ALERT_SEVERITY_TONES` two-entry map this page's own
+   * `<StatusBadge>`s key off of, so the ring's colors mean the identical thing
+   * a reviewer already reads on every alert card below it. Renders nothing
+   * when no alerts are open — an empty distribution ring would visually invent
+   * a "nothing to report" slice the engine itself expresses as "no open
+   * alerts" (the SAME `data.alerts.length === 0` guard the list below already
+   * honours, restated for the chart).
+   */
+  const alertDistributionSlices = useMemo<DonutChartSlice[]>(() => {
+    if (!data || data.alerts.length === 0) return [];
+    return [
+      { id: 'critical', label: 'Critical', value: data.totalCritical, tone: ALERT_SEVERITY_TONES.CRITICAL },
+      { id: 'warning', label: 'Warning', value: data.totalWarning, tone: ALERT_SEVERITY_TONES.WARNING },
+    ];
+  }, [data]);
+
   return (
     <div className="ei-page">
       <Link to="/executive-intelligence" className="ei-page__back">
@@ -95,6 +116,23 @@ export function ExecutiveAlertsPage() {
               <SummaryCard key={card.label} label={card.label} value={card.value} description={card.description} />
             ))}
           </section>
+
+          {data.alerts.length > 0 && (
+            <>
+              {/* --- Executive alert distribution — Phase 6.0 "Analytics Visualization Layer" --- */}
+              <AnalyticsSection
+                title="Executive Alert Distribution"
+                description="The same Critical/Warning census the cards above headline — by share of every currently-open cross-domain alert, colored on the identical severity register every alert card and badge below already uses."
+              >
+                <DonutChart
+                  data={alertDistributionSlices}
+                  centerLabel="Alerts"
+                  emptyTitle="No open alerts to chart"
+                  emptyDescription="Once an alert opens, its severity split will chart here."
+                />
+              </AnalyticsSection>
+            </>
+          )}
 
           {data.alerts.length === 0 ? (
             <EmptyState

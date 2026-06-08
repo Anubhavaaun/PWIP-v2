@@ -1,6 +1,9 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AnalyticsSection,
+  BarComparisonChart,
+  BarComparisonEntry,
   DataTable,
   DataTableColumn,
   EmptyState,
@@ -106,6 +109,45 @@ export function OrganizationHealthPage() {
     [],
   );
 
+  /**
+   * Phase 6.0 "Analytics Visualization Layer" — "Cross-domain KPI
+   * visualization" the spec names verbatim, built from the EXACT three-signal
+   * join this page's entire premise is — see this page's own header, "a new
+   * JOIN: three already-separately-readable per-pool facts side by side, so a
+   * reviewer can see, in one row, 'this pool is 95% utilized AND in
+   * CRITICAL_SHORTAGE AND under CRITICAL_PRESSURE'". A chart that plotted only
+   * one of those three signals would just be a single-domain distribution
+   * (the SAME shape `pressureDistributionSlices`/`riskDistributionSlices`
+   * already give their own single-domain pages) — genuinely CROSS-domain
+   * means putting more than one signal in the same picture, the way this
+   * table's row already does:
+   *   - SELECTS pools by their resource-gap signal (only `SHORTAGE`/
+   *     `CRITICAL_SHORTAGE` — the pools where utilization pressure is actually
+   *     translating into a supply problem; a chart of every pool's utilization
+   *     would just restate `PoolCapacityPage`'s own single-domain view)
+   *   - PLOTS their utilization signal as the bar's length (`utilizationPercent`,
+   *     verbatim — the same figure the table's own "Utilization" column renders)
+   *   - TONES by their workforce-pressure signal (`toneForWorkforcePressure`,
+   *     the SAME lookup the table's "Workforce Pressure" badge uses)
+   * Three already-computed per-pool facts, three different visual channels —
+   * one picture. Sorted by utilization descending, capped to 8 for chart
+   * readability (the SAME "rank by severity, top-N" shape `PoolGapAnalysis
+   * Page`'s `poolShortageComparisonEntries` establishes for an analogous view).
+   */
+  const crossDomainKpiEntries = useMemo<BarComparisonEntry[]>(() => {
+    if (!data) return [];
+    return data.pools
+      .filter((pool) => pool.resourceGapStatus === 'SHORTAGE' || pool.resourceGapStatus === 'CRITICAL_SHORTAGE')
+      .sort((a, b) => b.utilizationPercent - a.utilizationPercent)
+      .slice(0, 8)
+      .map((pool) => ({
+        id: pool.poolId,
+        label: pool.poolName,
+        value: pool.utilizationPercent,
+        tone: toneForWorkforcePressure(pool.pressure),
+      }));
+  }, [data]);
+
   return (
     <div className="ei-page">
       <Link to="/executive-intelligence" className="ei-page__back">
@@ -139,6 +181,20 @@ export function OrganizationHealthPage() {
             <SummaryCard label="Total Pools" value={data.organization.totalPools.toLocaleString()} />
             <SummaryCard label="Average Utilization" value={formatPercent(data.organization.utilizationPercent)} />
           </section>
+
+          {/* --- Cross-domain KPI visualization — Phase 6.0 "Analytics Visualization Layer" --- */}
+          <AnalyticsSection
+            title="Cross-Domain KPI Snapshot"
+            description="The pools currently in a resource-gap shortage, by utilization — bar length is each pool's own utilization figure, color is its own workforce-pressure tier, selection is its own resource-gap status: three already-joined per-pool signals from the table below, in one picture."
+          >
+            <BarComparisonChart
+              data={crossDomainKpiEntries}
+              layout="horizontal"
+              valueFormatter={(value) => formatPercent(value)}
+              emptyTitle="No pools currently short"
+              emptyDescription="Once a pool's resource-gap status reads as Shortage or Critical Shortage, its utilization and pressure will chart here."
+            />
+          </AnalyticsSection>
 
           <DataTable
             columns={columns}

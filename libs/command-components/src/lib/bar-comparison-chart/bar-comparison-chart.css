@@ -1,0 +1,25 @@
+/*
+ * <BarComparisonChart> — Phase 6.0 styling.
+ *
+ * Mirrors `line-trend-chart.css`'s "thin shell, Recharts owns the SVG"
+ * posture — this sheet styles only the figure shell; bar fills and axis tick
+ * colors are supplied as `var(--command-color-*)` strings at the JS layer
+ * (see `chart-color-tokens.ts`).
+ */
+
+.command-bar-comparison-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.command-bar-comparison-chart__figure {
+  width: 100%;
+}
+
+@media (max-width: 40rem) {
+  .command-bar-comparison-chart__figure {
+    min-width: 0;
+  }
+}
