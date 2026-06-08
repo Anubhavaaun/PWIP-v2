@@ -1,0 +1,254 @@
+/*
+ * Executive Intelligence pages — Phase 5.1 styling.
+ *
+ * A direct sibling of `resource-planning-page.css`'s card-based,
+ * dashboard-oriented visual language — same shell, same `--command-*` design
+ * tokens, same "generous spacing, layered surfaces, <SummaryCard> headline
+ * metrics, <DataTable> for the rest" choices, renamed to the `ei-*` prefix for
+ * THIS domain (one phase, one prefix — the same convention `rg-*`/`ti-*`/
+ * `rp-*` each establish for their own multi-page surfaces; see
+ * `resource-planning-page.css`'s header for the precedent this restates).
+ * Shared across all four Executive Intelligence pages (Dashboard / Cross-
+ * Domain Alerts / Organization Health / Planning Outlook) so they read as one
+ * cohesive surface.
+ *
+ * Two class families exist ONLY here, with no `rp-*`/`rg-*` analogue, because
+ * this layer surfaces two things no sibling phase renders:
+ *   - `.ei-alert*`     — the cross-domain escalation feed (`ExecutiveAlert[]`)
+ *   - `.ei-severity*`  — the closed `WARNING`/`CRITICAL` tone this feed's own
+ *                        `<StatusBadge>` colors are drawn from (see
+ *                        `toneForAlertSeverity` in `executive-alerts-page.tsx`)
+ * Every other class below (`__page`, `__summary-grid`, `__card-grid`, `__bar-
+ * list`, `__cell-meta`, `__figure`) is the SAME shape `rp-*` already
+ * establishes, renamed to this domain's prefix — intentional, restated
+ * duplication, not a new visual language.
+ */
+
+.ei-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  max-width: 76rem;
+}
+
+.ei-page__header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.ei-page__title {
+  margin: 0;
+  font-size: 1.625rem;
+  font-weight: 700;
+  color: var(--command-color-text, #1f2933);
+}
+
+.ei-page__subtitle {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+.ei-page__back {
+  align-self: flex-start;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--command-color-accent, #2f6fed);
+  text-decoration: none;
+}
+
+.ei-page__back:hover,
+.ei-page__back:focus-visible {
+  text-decoration: underline;
+}
+
+/* --- Headline metrics — a row of <SummaryCard>s --- */
+
+.ei-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 1rem;
+}
+
+/* --- Two-up / three-up / four-up navigation card grids --- */
+
+.ei-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+.ei-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1.375rem 1.5rem;
+  border-radius: 0.875rem;
+  border: 1px solid var(--command-color-border, #d8dee6);
+  background: var(--command-color-surface, #fff);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.ei-card__title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: var(--command-color-text, #1f2933);
+}
+
+.ei-card__note {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+/* --- Census — a labelled row + proportional fill, mirrors `rp-bar-list` --- */
+
+.ei-bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ei-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3125rem;
+}
+
+.ei-bar__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem;
+  font-size: 0.875rem;
+}
+
+.ei-bar__count {
+  font-weight: 700;
+  color: var(--command-color-text, #1f2933);
+}
+
+.ei-bar__track {
+  position: relative;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: var(--command-color-neutral-bg, #eef1f4);
+  overflow: hidden;
+}
+
+.ei-bar__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 9999px;
+  background: var(--command-color-accent, #2f6fed);
+}
+
+/* --- Cell meta — small secondary line inside a <DataTable> cell, mirrors `rp-cell-meta` --- */
+
+.ei-cell-meta {
+  font-size: 0.75rem;
+  color: var(--command-color-muted, #8a96a3);
+}
+
+/* --- Gap / movement figure — a signed number rendered with a directional sense, mirrors `rp-figure` --- */
+
+.ei-figure {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.375rem;
+}
+
+.ei-figure--surplus {
+  color: var(--command-color-positive-text, #1f7a45);
+}
+
+.ei-figure--shortage {
+  color: var(--command-color-danger-text, #8a2c2c);
+}
+
+.ei-figure--balanced {
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+/* --- Movement pairing — source → destination, mirrors `rp-movement` --- */
+
+.ei-movement {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.ei-movement__arrow {
+  color: var(--command-color-muted, #8a96a3);
+  font-weight: 600;
+}
+
+/* --- Cross-domain alert feed — the one surface unique to this phase --- */
+/*
+ * One alert per row: a severity badge, a fixed-template title, and its
+ * one-sentence "show your work" description, laid out as a small card list
+ * rather than a <DataTable> — this feed answers "what needs my attention,
+ * and why" as prose-with-a-badge, not a sortable/filterable census (contrast
+ * `OrganizationHealthPage`'s pool rollup table, which IS exactly that kind of
+ * census and uses <DataTable> accordingly).
+ */
+
+.ei-alert-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ei-alert {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem 1.25rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--command-color-border, #d8dee6);
+  background: var(--command-color-surface, #fff);
+}
+
+.ei-alert--critical {
+  border-left: 3px solid var(--command-color-danger-text, #8a2c2c);
+}
+
+.ei-alert--warning {
+  border-left: 3px solid var(--command-color-warning-text, #8a6d1f);
+}
+
+.ei-alert__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.ei-alert__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--command-color-text, #1f2933);
+}
+
+.ei-alert__description {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+.ei-alert__meta {
+  font-size: 0.75rem;
+  color: var(--command-color-muted, #8a96a3);
+}

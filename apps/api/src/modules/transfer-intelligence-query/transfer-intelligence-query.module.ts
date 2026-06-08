@@ -59,11 +59,24 @@ import { TransferIntelligenceQueryService } from './transfer-intelligence-query.
  * layer module's header observes (`TransferIntelligenceQueryRepository`
  * queries it directly — see that class's header for why a query layer reads
  * raw Prisma even across sibling-domain entities).
+ *
+ * `exports: [TransferIntelligenceQueryService]` — added for Phase 5.1
+ * ("Executive Intelligence & Reporting Foundation"): `ExecutiveIntelligence
+ * Module` composes OVER this layer's already-computed `getSummary` output
+ * (pipeline totals, approval/rejection rates, average approval time) for the
+ * cross-domain executive headline — the EXACT "compose a sibling SERVICE,
+ * never re-derive its logic" posture `ResourcePlanningModule` documents for
+ * `ResourceGapModule`'s identical addition, generalized here to a second
+ * composed domain. Exporting the service, not the repository, mirrors every
+ * sibling's identical choice: the composing aggregate needs the COMPUTED
+ * shape (`TransferIntelligenceSummary`), not raw `TransferRequest` rows it
+ * would then have to re-derive pipeline/aging/rate figures from itself.
  * =============================================================================
  */
 @Module({
   imports: [AuthModule, OrganizationModule],
   controllers: [TransferIntelligenceQueryController],
   providers: [TransferIntelligenceQueryRepository, TransferIntelligenceQueryService],
+  exports: [TransferIntelligenceQueryService],
 })
 export class TransferIntelligenceQueryModule {}

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuditModule } from '../modules/audit/audit.module';
 import { AuthModule } from '../modules/auth/auth.module';
 import { CalculatedMetricsModule } from '../modules/calculated-metrics/calculated-metrics.module';
+import { ExecutiveIntelligenceModule } from '../modules/executive-intelligence/executive-intelligence.module';
 import { FeatureFlagsModule } from '../modules/feature-flags/feature-flags.module';
 import { OrganizationModule } from '../modules/organization/organization.module';
 import { OrganizationQueryModule } from '../modules/organization-query/organization-query.module';
@@ -26,6 +27,7 @@ import { AppService } from './app.service';
     TransferIntelligenceQueryModule,
     ResourceGapModule,
     ResourcePlanningModule,
+    ExecutiveIntelligenceModule,
   ],
   controllers: [AppController],
   providers: [AppService],

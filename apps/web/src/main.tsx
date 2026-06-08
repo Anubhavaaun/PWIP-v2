@@ -5,6 +5,7 @@ import App from './app/app';
 import { AuditProvider } from './app/audit/audit-context';
 import { AuthProvider } from './app/auth/auth-context';
 import { PermissionProvider } from './app/auth/permission-context';
+import { ExecutiveIntelligenceProvider } from './app/executive-intelligence/executive-intelligence-context';
 import { FeatureFlagProvider } from './app/feature-flags/feature-flag-context';
 import { OrganizationQueryProvider } from './app/organization-query/organization-query-context';
 import { ProjectIntelligenceProvider } from './app/project-intelligence/project-intelligence-context';
@@ -124,6 +125,21 @@ root.render(
         (nothing here ever touches a `Decimal`), so every figure this layer
         passes through is already a plain `number`/`string`/`null`. See
         ./app/resource-planning/resource-planning-context for the full rationale.
+
+        ExecutiveIntelligenceProvider is nested innermost of all — the Phase
+        5.1 addition backing the four Executive Intelligence pages
+        (`GET /executive-intelligence/*`). It is `ResourcePlanningProvider`'s
+        direct sibling in spirit and shape once again: four independent
+        `fetchX(): Promise<...>` seams, no cached state of its own, each page
+        owning its own `(loading, error, data)` lifecycle via the same shared
+        `useQueryResource` hook. Like every provider above it, it has no
+        `Prisma.Decimal` boundary to mind — `ExecutiveIntelligenceService`
+        composes ENTIRELY over its four sibling services' own
+        already-normalized outputs (nothing here ever touches a `Decimal`),
+        so every figure this layer passes through is already a plain
+        `number`/`string`/`null`. See
+        ./app/executive-intelligence/executive-intelligence-context for the
+        full rationale.
       */}
       <AuthProvider>
         <PermissionProvider>
@@ -134,7 +150,9 @@ root.render(
                   <TransferIntelligenceProvider>
                     <ResourceGapProvider>
                       <ResourcePlanningProvider>
-                        <App />
+                        <ExecutiveIntelligenceProvider>
+                          <App />
+                        </ExecutiveIntelligenceProvider>
                       </ResourcePlanningProvider>
                     </ResourceGapProvider>
                   </TransferIntelligenceProvider>

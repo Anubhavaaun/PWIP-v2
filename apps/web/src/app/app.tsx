@@ -4,6 +4,10 @@ import { ProtectedRoute } from './auth/protected-route';
 import { RequirePermission } from './auth/require-permission';
 import { UnauthorizedPage } from './auth/unauthorized-page';
 import { DashboardHome } from './dashboard/dashboard-home';
+import { ExecutiveAlertsPage } from './executive-intelligence/executive-alerts-page';
+import { ExecutiveDashboardPage } from './executive-intelligence/executive-dashboard-page';
+import { OrganizationHealthPage } from './executive-intelligence/organization-health-page';
+import { PlanningOutlookPage } from './executive-intelligence/planning-outlook-page';
 import { AppShell } from './layout/app-shell';
 import { EmployeeUtilizationPage } from './organization/employee-utilization-page';
 import { OrganizationTreePage } from './organization/organization-tree-page';
@@ -132,6 +136,23 @@ import { TransferSourceDestinationPage } from './transfer-intelligence/transfer-
  *    controller's header for the full "a caller who can already see X gains no
  *    new visibility from seeing X re-expressed" reasoning this restates one
  *    composition further out).
+ *
+ *  - **Executive Intelligence & Reporting** (`/executive-intelligence`,
+ *    `/executive-intelligence/alerts`, `/executive-intelligence/organization-
+ *    health`, `/executive-intelligence/planning-outlook`, Phase 5.1): four
+ *    flat, ORGANIZATION-WIDE routes — a CROSS-DOMAIN COMPOSITION layer over
+ *    all four read engines above (Organization Query, Transfer Intelligence,
+ *    Resource Gap, Resource Planning), re-projecting their already-computed
+ *    outputs into one executive-altitude headline summary, a cross-domain
+ *    alert feed, a per-pool health rollup, and a bounded planning outlook —
+ *    never re-deriving a single figure any of those four engines has already
+ *    computed (see `ExecutiveIntelligenceService`'s header for the full
+ *    "composition, not a new analytics engine" rationale). Each wrapped in
+ *    the SAME `<RequirePermission permission="organization-query.read">` —
+ *    the identical "a caller who can already see X across four separate
+ *    dashboards gains no new visibility from seeing X composed into one"
+ *    posture `ExecutiveIntelligenceController`'s header documents at length,
+ *    restated here one composition layer further out still.
  *
  *  - A trailing wildcard redirects anything unmatched back to `/` — inside
  *    the shell, `<ProtectedRoute>` takes over from there for signed-out
@@ -298,6 +319,39 @@ export function App() {
           element={
             <RequirePermission permission="organization-query.read">
               <BalancingOpportunitiesPage />
+            </RequirePermission>
+          }
+        />
+
+        <Route
+          path="/executive-intelligence"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <ExecutiveDashboardPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/executive-intelligence/alerts"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <ExecutiveAlertsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/executive-intelligence/organization-health"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <OrganizationHealthPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/executive-intelligence/planning-outlook"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <PlanningOutlookPage />
             </RequirePermission>
           }
         />

@@ -74,11 +74,24 @@ import { ResourcePlanningService } from './resource-planning.service';
  * No `PrismaService`/`PrismaModule` reference anywhere in this module — the
  * structural proof that "deliberately no repository" is not just a words-only
  * claim: there is, quite literally, nothing here that could query a database.
+ *
+ * `exports: [ResourcePlanningService]` — added for Phase 5.1 ("Executive
+ * Intelligence & Reporting Foundation"): `ExecutiveIntelligenceModule`
+ * composes OVER this layer's already-computed `getSummary`/`getPressure`
+ * outputs (planning headline counts and the per-pool pressure census) for the
+ * cross-domain executive rollup and alert feed — one further composition hop
+ * out, the SAME "compose a sibling SERVICE, never re-derive its logic" chain
+ * this module itself documents for `ResourceGapModule`'s identical addition.
+ * Exporting the service mirrors every sibling's identical choice for the
+ * identical reason: the composing aggregate needs the COMPUTED, classified
+ * shapes (`ResourcePlanningSummary`/`WorkforcePressureReport`), not raw pool
+ * rows it would then have to re-derive pressure tiers from itself.
  * =============================================================================
  */
 @Module({
   imports: [AuthModule, ResourceGapModule],
   controllers: [ResourcePlanningController],
   providers: [ResourcePlanningService],
+  exports: [ResourcePlanningService],
 })
 export class ResourcePlanningModule {}

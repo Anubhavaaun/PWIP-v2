@@ -117,6 +117,29 @@ const RESOURCE_PLANNING_ITEMS: NavItem[] = [
   { to: '/resource-planning/balancing-opportunities', label: 'Balancing Opportunities' },
 ];
 
+/**
+ * Phase 5.1 addition — the four Executive Intelligence & Reporting routes,
+ * gated by the SAME `organization-query.read` permission
+ * `ExecutiveIntelligenceController` enforces on every one of its routes (see
+ * `App`'s header for the full "two layers reading the same permission code"
+ * rationale this group's `<Can>` wrapper below restates — generalized here,
+ * one composition layer further out still, from `ResourcePlanningController`'s
+ * own `organization-query.read` carriage: this layer composes over all four
+ * read engines above and therefore carries the identical permission every one
+ * of them already does — a caller who can already see each domain separately
+ * gains no new visibility from seeing them composed into one). `end: true` on
+ * the dashboard entry only — the same "don't let a prefix route stay
+ * highlighted on every child page" reasoning `RESOURCE_PLANNING_ITEMS`'s
+ * `Dashboard` entry documents, needed here because `/executive-intelligence`
+ * is a literal prefix of every other route in this group.
+ */
+const EXECUTIVE_INTELLIGENCE_ITEMS: NavItem[] = [
+  { to: '/executive-intelligence', label: 'Dashboard', end: true },
+  { to: '/executive-intelligence/alerts', label: 'Cross-Domain Alerts' },
+  { to: '/executive-intelligence/organization-health', label: 'Organization Health' },
+  { to: '/executive-intelligence/planning-outlook', label: 'Planning Outlook' },
+];
+
 function renderItem(item: NavItem) {
   return (
     <li key={item.to} className="sidebar-nav__item">
@@ -163,6 +186,13 @@ export function SidebarNav() {
         <div className="sidebar-nav__section">
           <span className="sidebar-nav__heading">Resource Planning</span>
           <ul className="sidebar-nav__group">{RESOURCE_PLANNING_ITEMS.map(renderItem)}</ul>
+        </div>
+      </Can>
+
+      <Can permission="organization-query.read">
+        <div className="sidebar-nav__section">
+          <span className="sidebar-nav__heading">Executive Intelligence</span>
+          <ul className="sidebar-nav__group">{EXECUTIVE_INTELLIGENCE_ITEMS.map(renderItem)}</ul>
         </div>
       </Can>
     </nav>

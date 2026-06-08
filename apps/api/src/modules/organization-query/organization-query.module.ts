@@ -25,11 +25,23 @@ import { OrganizationQueryService } from './organization-query.service';
  * `PrismaService` is available via the global `PrismaModule` (registered
  * once in `AppModule`) — no need to re-import it here either, exactly as
  * `OrganizationModule`'s header notes for its own repositories.
+ *
+ * `exports: [OrganizationQueryService]` — added for Phase 5.1 ("Executive
+ * Intelligence & Reporting Foundation"): `ExecutiveIntelligenceModule`
+ * composes OVER this layer's already-computed `getUtilizationSummary`/
+ * `getPoolCapacitySummary` outputs (for the organization-wide headline figures
+ * and the per-pool rollup) the EXACT way `ResourcePlanningModule` composes
+ * over `ResourceGapService` — "compose a sibling SERVICE, never re-derive its
+ * logic" (see that module's header). Exporting the service, not the
+ * repository, mirrors `ResourceGapModule`'s/`CalculatedMetricsModule`'s
+ * identical choice for the identical reason: the composing aggregate needs
+ * the COMPUTED shape, not raw rows it would then have to re-derive itself.
  * =============================================================================
  */
 @Module({
   imports: [AuthModule],
   controllers: [OrganizationQueryController],
   providers: [OrganizationQueryRepository, OrganizationQueryService],
+  exports: [OrganizationQueryService],
 })
 export class OrganizationQueryModule {}
