@@ -7,6 +7,7 @@ import { AuthProvider } from './auth/auth-context';
 import { PermissionProvider } from './auth/permission-context';
 import { FeatureFlagProvider } from './feature-flags/feature-flag-context';
 import { OrganizationQueryProvider } from './organization-query/organization-query-context';
+import { ProjectIntelligenceProvider } from './project-intelligence/project-intelligence-context';
 
 /**
  * App.spec
@@ -18,6 +19,11 @@ import { OrganizationQueryProvider } from './organization-query/organization-que
  * visitor is funnelled to the **Login Page** (Phase 1.4's Authentication
  * Experience), exactly as `<ProtectedRoute>` (Phase 0.2, unchanged) is
  * specified to behave.
+ *
+ * (Phase 2.5 added `ProjectIntelligenceProvider` to that nesting — innermost,
+ * alongside `OrganizationQueryProvider` — so it is included here too; this
+ * spec wraps `<App />` in the *exact* tree `main.tsx` renders, full stop, not
+ * an approximation of it.)
  *
  * Wraps `<App />` in the *same* provider nesting `main.tsx` uses — a fresh
  * `localStorage` (no persisted token; jsdom starts empty) means
@@ -36,7 +42,9 @@ function renderApp() {
           <FeatureFlagProvider>
             <AuditProvider>
               <OrganizationQueryProvider>
-                <App />
+                <ProjectIntelligenceProvider>
+                  <App />
+                </ProjectIntelligenceProvider>
               </OrganizationQueryProvider>
             </AuditProvider>
           </FeatureFlagProvider>

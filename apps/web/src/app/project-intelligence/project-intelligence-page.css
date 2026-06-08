@@ -1,0 +1,297 @@
+/*
+ * ProjectIntelligencePage — Phase 2.5 dashboard-oriented detail page styling.
+ *
+ * Deliberately departs from `organization-page.css`'s flat "header + table"
+ * shape — per the user's explicit direction, this page establishes a more
+ * polished, CARD-BASED visual language (generous spacing, layered surfaces,
+ * a lifecycle TIMELINE) that later UI-modernization work will extend
+ * elsewhere. Reuses the same `--shell-*`/`--command-*` design tokens every
+ * other surface in this app already draws from — a new visual RHYTHM, not a
+ * new palette; nothing here invents colors the rest of the app doesn't know.
+ */
+
+.pi-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  max-width: 76rem;
+}
+
+.pi-page__back {
+  align-self: flex-start;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--command-color-accent, #2f6fed);
+  text-decoration: none;
+}
+
+.pi-page__back:hover,
+.pi-page__back:focus-visible {
+  text-decoration: underline;
+}
+
+.pi-page__header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 1.5rem 1.75rem;
+  border-radius: 0.875rem;
+  background: linear-gradient(135deg, var(--command-color-surface, #fff) 0%, var(--command-color-info-bg, #e8f1fb) 140%);
+  border: 1px solid var(--command-color-border, #d8dee6);
+}
+
+.pi-page__heading {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.pi-page__title {
+  margin: 0;
+  font-size: 1.625rem;
+  font-weight: 700;
+  color: var(--command-color-text, #1f2933);
+}
+
+.pi-page__subtitle {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+.pi-page__meta {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--command-color-muted, #8a96a3);
+}
+
+/* --- Headline metrics — a row of <SummaryCard>s, the dashboard's signature shape --- */
+
+.pi-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 1rem;
+}
+
+/* --- Two-up card grid (Financial / Schedule Stress) — collapses to one column on narrow viewports --- */
+
+.pi-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+/* --- The shared card shell every section below renders inside --- */
+
+.pi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1.375rem 1.5rem;
+  border-radius: 0.875rem;
+  border: 1px solid var(--command-color-border, #d8dee6);
+  background: var(--command-color-surface, #fff);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.pi-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.pi-card__title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: var(--command-color-text, #1f2933);
+}
+
+.pi-card__count {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--command-color-muted, #5f6b7a);
+  background: var(--command-color-neutral-bg, #eef1f4);
+  border-radius: 9999px;
+  padding: 0.125rem 0.625rem;
+}
+
+.pi-card__note {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+/* --- Fact grid — the (label, value) pairs inside Financial / Schedule Stress cards --- */
+
+.pi-fact-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0.875rem 1.25rem;
+  margin: 0;
+}
+
+.pi-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.pi-fact dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+.pi-fact dd {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--command-color-text, #1f2933);
+}
+
+.pi-fact__suffix {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+/* --- Milestone list — a vertical sequence of cards, not a CRUD table --- */
+
+.pi-milestone-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pi-milestone {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  padding: 0.875rem 1rem;
+  border-radius: 0.625rem;
+  background: var(--command-color-neutral-bg, #f7f9fb);
+  border: 1px solid var(--command-color-border, #e3e8ee);
+}
+
+.pi-milestone__sequence {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 9999px;
+  background: var(--command-color-surface, #fff);
+  border: 1px solid var(--command-color-border, #d8dee6);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+.pi-milestone__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.pi-milestone__heading {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex-wrap: wrap;
+}
+
+.pi-milestone__title {
+  font-weight: 600;
+  color: var(--command-color-text, #1f2933);
+}
+
+.pi-milestone__timing {
+  font-size: 0.8125rem;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+.pi-milestone__description {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+/* --- Lifecycle timeline — the visualization that most distinguishes this page from a CRUD table --- */
+
+.pi-timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+  padding: 0 0 0 1.125rem;
+  list-style: none;
+}
+
+.pi-timeline::before {
+  content: '';
+  position: absolute;
+  top: 0.5rem;
+  bottom: 0.5rem;
+  left: 0.3125rem;
+  width: 2px;
+  background: var(--command-color-border, #d8dee6);
+}
+
+.pi-timeline__entry {
+  position: relative;
+  display: flex;
+  gap: 0.875rem;
+}
+
+.pi-timeline__marker {
+  position: absolute;
+  left: -1.125rem;
+  top: 0.3125rem;
+  width: 0.6875rem;
+  height: 0.6875rem;
+  border-radius: 9999px;
+  background: var(--command-color-accent, #2f6fed);
+  border: 2px solid var(--command-color-surface, #fff);
+  box-shadow: 0 0 0 1px var(--command-color-border, #d8dee6);
+}
+
+.pi-timeline__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.pi-timeline__heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.pi-timeline__arrow {
+  color: var(--command-color-muted, #8a96a3);
+  font-weight: 700;
+}
+
+.pi-timeline__meta {
+  font-size: 0.8125rem;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+.pi-timeline__reason {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-style: italic;
+  color: var(--command-color-muted, #5f6b7a);
+}

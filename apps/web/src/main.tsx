@@ -7,6 +7,7 @@ import { AuthProvider } from './app/auth/auth-context';
 import { PermissionProvider } from './app/auth/permission-context';
 import { FeatureFlagProvider } from './app/feature-flags/feature-flag-context';
 import { OrganizationQueryProvider } from './app/organization-query/organization-query-context';
+import { ProjectIntelligenceProvider } from './app/project-intelligence/project-intelligence-context';
 
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement,
@@ -56,23 +57,39 @@ root.render(
         rationale behind its deliberately different (state-free,
         fetch-on-demand) shape.
 
-        OrganizationQueryProvider is nested innermost of all — the Phase 1.4
-        addition backing the Organization Query pages and Dashboard Home. It
-        shares `AuditProvider`'s "thin, state-free, fetch-on-demand API-access
-        layer" shape exactly (`fetchOrganizationTree`/`fetchPoolCapacity`/...
-        rather than any cached session-derived state), for the identical
-        reason: each page wants its *own* `(loading, error, data)` lifecycle
-        scoped to whichever Organization Query endpoint it renders, not a
-        shared cache with five different invalidation stories. See
+        OrganizationQueryProvider is nested next — the Phase 1.4 addition
+        backing the Organization Query pages and Dashboard Home. It shares
+        `AuditProvider`'s "thin, state-free, fetch-on-demand API-access layer"
+        shape exactly (`fetchOrganizationTree`/`fetchPoolCapacity`/... rather
+        than any cached session-derived state), for the identical reason: each
+        page wants its *own* `(loading, error, data)` lifecycle scoped to
+        whichever Organization Query endpoint it renders, not a shared cache
+        with five different invalidation stories. See
         ./app/organization-query/organization-query-context for the full
         rationale.
+
+        ProjectIntelligenceProvider is nested innermost of all — the Phase 2.5
+        addition backing `ProjectIntelligencePage`'s single composed-aggregate
+        read surface (`GET /organization/projects/:projectId/intelligence-summary`).
+        It is `OrganizationQueryProvider`'s direct sibling in spirit: the exact
+        same "thin, state-free, fetch-on-demand API-access layer" shape — one
+        `fetchProjectIntelligence(projectId)` rather than cached state — for
+        the identical reason restated once more here because it bears
+        repeating: a project-scoped detail page wants its own
+        `(loading, error, data)` lifecycle, not a shared cache rebuilt every
+        time `:projectId` changes. See
+        ./app/project-intelligence/project-intelligence-context for the full
+        rationale, including the one place it deliberately diverges from
+        `OrganizationQueryContext` (Decimal fields stay `string`, not `number`).
       */}
       <AuthProvider>
         <PermissionProvider>
           <FeatureFlagProvider>
             <AuditProvider>
               <OrganizationQueryProvider>
-                <App />
+                <ProjectIntelligenceProvider>
+                  <App />
+                </ProjectIntelligenceProvider>
               </OrganizationQueryProvider>
             </AuditProvider>
           </FeatureFlagProvider>

@@ -54,11 +54,24 @@ import { CalculatedMetricsService } from './calculated-metrics.service';
  *
  * `PrismaService` is available via the global `PrismaModule` — no re-import
  * needed, exactly as every sibling module's header notes.
+ *
+ * Exports:
+ *   - `CalculatedMetricsService` — Phase 2.5 addition. `ProjectIntelligence-
+ *     QueryService` (the new "Project Intelligence" composing façade) injects
+ *     this directly to read `getScheduleMetric` verbatim — the SAME
+ *     "compose a sibling SERVICE, never re-derive its logic" posture
+ *     `OrganizationModule`'s own header documents for exporting `ProjectService`/
+ *     `ProjectFinancialService`/`ProjectMilestoneService` to that exact same
+ *     consumer. `CalculatedMetricsRepository` stays unexported — nothing
+ *     outside this module should ever read `ProjectScheduleMetric` rows
+ *     directly; `getScheduleMetric`'s "latest snapshot, optionally stale"
+ *     contract is the only sanctioned read path (see that method's header).
  * =============================================================================
  */
 @Module({
   imports: [AuthModule, AuditModule, OrganizationModule],
   controllers: [CalculatedMetricsController],
   providers: [CalculatedMetricsRepository, CalculatedMetricsService],
+  exports: [CalculatedMetricsService],
 })
 export class CalculatedMetricsModule {}

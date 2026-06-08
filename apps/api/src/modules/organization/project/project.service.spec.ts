@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
-import { Prisma, Project, ZIC } from '@prisma/client';
+import { Prisma, Project, ProjectStatusTransition, ZIC } from '@prisma/client';
 import { Test } from '@nestjs/testing';
 import { AuditService } from '../../audit/audit.service';
 import { WorkflowService } from '../../workflow/workflow.service';
@@ -37,6 +37,7 @@ describe('ProjectService', () => {
     update: jest.Mock;
     setActive: jest.Mock;
     recordStatusTransition: jest.Mock;
+    findStatusTransitions: jest.Mock;
   };
   let zicRepository: { findById: jest.Mock };
   let workflowService: { executeTransition: jest.Mock };
@@ -80,6 +81,7 @@ describe('ProjectService', () => {
       update: jest.fn(),
       setActive: jest.fn(),
       recordStatusTransition: jest.fn(),
+      findStatusTransitions: jest.fn(),
     };
     zicRepository = { findById: jest.fn() };
     workflowService = { executeTransition: jest.fn() };
@@ -296,6 +298,43 @@ describe('ProjectService', () => {
       expect(projectRepository.update).not.toHaveBeenCalled();
       expect(projectRepository.recordStatusTransition).not.toHaveBeenCalled();
       expect(auditService.record).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getStatusTransitions — Phase 2.5 lifecycle-history read path', () => {
+    const TRANSITION_RECORD: ProjectStatusTransition = {
+      id: 'transition-1',
+      fromStatus: 'DRAFT',
+      toStatus: 'ACTIVE',
+      actorUserId: 'user-1',
+      actorUsername: 'priya.s',
+      reason: null,
+      transitionedAt: new Date('2026-01-02T00:00:00.000Z'),
+      projectId: 'project-1',
+    };
+
+    it('404s before querying the transition table when the project does not exist', async () => {
+      projectRepository.findById.mockResolvedValue(null);
+
+      await expect(service.getStatusTransitions('missing')).rejects.toThrow(NotFoundException);
+      expect(projectRepository.findStatusTransitions).not.toHaveBeenCalled();
+    });
+
+    it('delegates to ProjectRepository.findStatusTransitions and returns its rows verbatim, oldest-first', async () => {
+      projectRepository.findById.mockResolvedValue(PROJECT_RECORD);
+      projectRepository.findStatusTransitions.mockResolvedValue([TRANSITION_RECORD]);
+
+      const result = await service.getStatusTransitions('project-1');
+
+      expect(projectRepository.findStatusTransitions).toHaveBeenCalledWith('project-1');
+      expect(result).toEqual([TRANSITION_RECORD]);
+    });
+
+    it('returns an empty array — not a 404 — for a project that exists but has no recorded transitions yet', async () => {
+      projectRepository.findById.mockResolvedValue(PROJECT_RECORD);
+      projectRepository.findStatusTransitions.mockResolvedValue([]);
+
+      await expect(service.getStatusTransitions('project-1')).resolves.toEqual([]);
     });
   });
 });

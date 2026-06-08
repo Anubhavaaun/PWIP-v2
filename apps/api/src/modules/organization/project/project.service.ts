@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, Project } from '@prisma/client';
+import { Prisma, Project, ProjectStatusTransition } from '@prisma/client';
 import { AuditActor, AuditService } from '../../audit/audit.service';
 import { WorkflowService } from '../../workflow/workflow.service';
 import { ZicRepository } from '../zic/zic.repository';
@@ -209,5 +209,29 @@ export class ProjectService {
     });
 
     return updated;
+  }
+
+  /**
+   * Phase 2.5 addition — the read half of the gap `transition`'s header
+   * documents `recordStatusTransition` as having opened and never closed:
+   * a permanent governance trail that nothing could read back. `findById`
+   * first (the same `404`-on-unknown-project posture every other id-keyed
+   * method here takes — "the project itself" and "this project's transition
+   * history" are different facts, and a caller asking for the latter about a
+   * project that doesn't exist should see exactly the same `404` they would
+   * from `GET /organization/projects/:id` itself, not a confusingly-empty
+   * array that looks like "exists, but has no history").
+   *
+   * Returns the RAW `ProjectStatusTransition[]`, oldest-first
+   * (`ProjectRepository.findStatusTransitions`'s ordering) — no shaping, no
+   * derived figures, nothing to compute. This is a permanent, append-only
+   * governance record; rendering it back verbatim, in the order it happened,
+   * is the entire job. `ProjectIntelligenceQueryService` (Phase 2.5) is the
+   * first composing consumer — it calls this directly rather than re-deriving
+   * "lifecycle history" from `recordStatusTransition`'s write path.
+   */
+  async getStatusTransitions(id: string): Promise<ProjectStatusTransition[]> {
+    await this.findById(id);
+    return this.projectRepository.findStatusTransitions(id);
   }
 }

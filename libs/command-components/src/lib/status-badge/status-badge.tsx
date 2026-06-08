@@ -61,4 +61,49 @@ export function toneForProjectStatus(status: string): StatusBadgeTone {
   return PROJECT_STATUS_TONES[status.toUpperCase()] ?? 'info';
 }
 
+/**
+ * Shared `ProjectMilestone.status` → tone mapping — Phase 2.5 addition,
+ * following `toneForProjectStatus`'s exact "best-effort lookup over the
+ * service-owned vocabulary, safe `info` fallback" shape (see
+ * `MILESTONE_STATUS_VOCABULARY` in `ProjectMilestoneService` for the five
+ * spellings this maps). `DELAYED` reads as `warning` — distinct from both the
+ * terminal-success `COMPLETED` (`positive`) and the terminal-abandonment
+ * `CANCELLED` (`danger`) — exactly the three-way distinction a schedule-aware
+ * reviewer needs to make at a glance: "done", "still moving but late", "given
+ * up on".
+ */
+const MILESTONE_STATUS_TONES: Record<string, StatusBadgeTone> = {
+  PLANNED: 'neutral',
+  IN_PROGRESS: 'info',
+  COMPLETED: 'positive',
+  DELAYED: 'warning',
+  CANCELLED: 'danger',
+};
+
+export function toneForMilestoneStatus(status: string): StatusBadgeTone {
+  return MILESTONE_STATUS_TONES[status.toUpperCase()] ?? 'info';
+}
+
+/**
+ * Shared `ProjectScheduleMetric.classification` → tone mapping — Phase 2.5
+ * addition, mirroring the same lookup shape for the four-band
+ * `ScheduleStressClassification` vocabulary `CalculatedMetricsService` owns
+ * (`ON_TRACK | LOW_RISK | MEDIUM_RISK | HIGH_RISK` — see
+ * `SCHEDULE_STRESS_CLASSIFICATION_THRESHOLDS`'s header for the bands these
+ * names bucket a score into). Tones escalate in lock-step with the bands
+ * themselves — `positive → info → warning → danger` — so the badge's color
+ * reads as exactly the same "how worried should I be" signal the
+ * classification was computed to express, never a re-interpretation of it.
+ */
+const SCHEDULE_STRESS_CLASSIFICATION_TONES: Record<string, StatusBadgeTone> = {
+  ON_TRACK: 'positive',
+  LOW_RISK: 'info',
+  MEDIUM_RISK: 'warning',
+  HIGH_RISK: 'danger',
+};
+
+export function toneForScheduleStressClassification(classification: string): StatusBadgeTone {
+  return SCHEDULE_STRESS_CLASSIFICATION_TONES[classification.toUpperCase()] ?? 'neutral';
+}
+
 export default StatusBadge;

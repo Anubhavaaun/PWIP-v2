@@ -88,4 +88,30 @@ export class ProjectRepository {
       },
     });
   }
+
+  /**
+   * Phase 2.5 addition — the FIRST read path `ProjectStatusTransition` has
+   * ever had. `recordStatusTransition` (above) has populated
+   * `project_status_transitions` since Phase 2.3 — `ProjectService.transition`
+   * appends a permanent row on every legal lifecycle move — but nothing has
+   * ever been able to read that trail back out until now: a write-only
+   * governance table, discovered as exactly that gap during Phase 2.5
+   * planning and closed here as the smallest, most foundational of that
+   * phase's three approved decisions ("add the missing read path").
+   *
+   * Ordered `transitionedAt: 'asc'` — chronological, oldest-first — exactly
+   * how a "lifecycle history" / timeline reads naturally (the order events
+   * actually happened in, not reverse-chronological "what changed most
+   * recently"). Backed by the `@@index([projectId, transitionedAt])` this
+   * model's migration already carries (Phase 2.1 anticipated precisely this
+   * query shape, even though nothing exercised it until now) — no new index
+   * needed, mirroring how `findByProjectIdAndSequence` simply walks onto an
+   * index its model already declared.
+   */
+  async findStatusTransitions(projectId: string): Promise<ProjectStatusTransition[]> {
+    return this.prisma.projectStatusTransition.findMany({
+      where: { projectId },
+      orderBy: { transitionedAt: 'asc' },
+    });
+  }
 }

@@ -127,21 +127,48 @@ import { ProjectMilestoneService } from './project-milestone/project-milestone.s
   ],
   /**
    * Phase 2.4 addition — `ProjectRepository`/`ProjectMilestoneRepository`
-   * exported (and ONLY these two — every other provider here remains
-   * module-internal) so the new sibling `CalculatedMetricsModule` can inject
-   * them directly, exactly the way it injects `AuditService` from
-   * `AuditModule` or `WorkflowService` from `WorkflowModule`. This is the
-   * cross-MODULE incarnation of the same "inject a sibling's repository for
-   * an FK/data pre-check" pattern this file's header already documents
-   * WITHIN `OrganizationModule` (`AllocationService → EmployeeRepository,
-   * ProjectRepository`, etc.) — `CalculatedMetricsService` needs
-   * `ProjectRepository.findById` for its existence check and
-   * `ProjectMilestoneRepository.findMany` for the data it aggregates, and
-   * re-providing fresh instances of either in the new module would create
-   * two separate DI-managed wrappers around the same `PrismaService` table
-   * for no benefit — exporting the existing ones is the one-class-of-truth
-   * choice.
+   * exported (originally, and ONLY these two) so the sibling
+   * `CalculatedMetricsModule` can inject them directly, exactly the way it
+   * injects `AuditService` from `AuditModule` or `WorkflowService` from
+   * `WorkflowModule`. This is the cross-MODULE incarnation of the same
+   * "inject a sibling's repository for an FK/data pre-check" pattern this
+   * file's header already documents WITHIN `OrganizationModule`
+   * (`AllocationService → EmployeeRepository, ProjectRepository`, etc.) —
+   * `CalculatedMetricsService` needs `ProjectRepository.findById` for its
+   * existence check and `ProjectMilestoneRepository.findMany` for the data it
+   * aggregates, and re-providing fresh instances of either in the new module
+   * would create two separate DI-managed wrappers around the same
+   * `PrismaService` table for no benefit — exporting the existing ones is the
+   * one-class-of-truth choice.
+   *
+   * Phase 2.5 addition — `ProjectService`/`ProjectFinancialService`/
+   * `ProjectMilestoneService` exported alongside them, for the new sibling
+   * `ProjectIntelligenceQueryModule`. Where Phase 2.4 needed REPOSITORIES
+   * (raw data + an existence check it composes itself), Phase 2.5 needs
+   * SERVICES — its entire design is "compose already-computed outputs, never
+   * re-derive" (see `ProjectIntelligenceQueryService`'s header for the full
+   * "reuse FinancialService/MilestoneService/StatusTransitionService/
+   * CalculatedMetricsService outputs; do not duplicate variance/
+   * schedule-stress/lifecycle/workflow logic" constraint this directly
+   * enables): `ProjectFinancialService.findByProjectId` for the SAME
+   * variance-enriched figure `ProjectFinancialController` returns,
+   * `ProjectMilestoneService.findAll` for the SAME milestone list
+   * `ProjectMilestoneController` returns, `ProjectService.getStatusTransitions`
+   * for the lifecycle trail. Exporting the existing, fully-tested instances —
+   * rather than re-providing fresh ones (impossible here regardless, since
+   * each carries its own constructor dependencies) or reaching past them to
+   * their repositories (which would force `ProjectIntelligenceQueryService`
+   * to re-implement `withVariance`/`computeScheduleStress` itself, the EXACT
+   * duplication the user's constraint forbids) — is the one-class-of-truth
+   * choice, generalized from "repositories" to "services" as the unit of
+   * reuse this phase's composition actually needs.
    */
-  exports: [ProjectRepository, ProjectMilestoneRepository],
+  exports: [
+    ProjectRepository,
+    ProjectMilestoneRepository,
+    ProjectService,
+    ProjectFinancialService,
+    ProjectMilestoneService,
+  ],
 })
 export class OrganizationModule {}

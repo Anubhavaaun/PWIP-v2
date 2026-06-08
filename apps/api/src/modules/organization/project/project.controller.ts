@@ -10,7 +10,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { Project } from '@prisma/client';
+import { Project, ProjectStatusTransition } from '@prisma/client';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../auth/guards/permissions.guard';
 import { RequirePermissions } from '../../auth/decorators/require-permissions.decorator';
@@ -31,6 +31,7 @@ import { ProjectService } from './project.service';
  *   POST   /organization/projects/:id/deactivate — soft-delete          (project.delete)
  *   POST   /organization/projects/:id/reactivate — reverse a soft-delete (project.update)
  *   POST   /organization/projects/:id/transition  — lifecycle transition (project.update)
+ *   GET    /organization/projects/:id/status-transitions — lifecycle history (project.read)
  *
  * `:id/transition` is the Phase 2.3 "Lifecycle Workflow Engine" addition —
  * an action-sub-route exactly like `:id/deactivate`/`:id/reactivate` above
@@ -59,6 +60,16 @@ import { ProjectService } from './project.service';
  * `metadata: { fromStatus, toStatus }`, richer context than the declarative
  * decorator can express (see `ProjectService.transition`'s header for the
  * full rationale — this is the codebase's first direct `record(...)` call).
+ *
+ * `:id/status-transitions` is the Phase 2.5 addition closing the write-only
+ * gap `ProjectService.getStatusTransitions`'s header documents — the FIRST
+ * read path `ProjectStatusTransition` has ever had, surfaced here as a
+ * nested-resource `GET` (mirroring `CalculatedMetricsController`'s
+ * `organization/projects/:projectId/schedule-metrics` posture, not a
+ * freestanding flat collection — "this project's lifecycle history" has no
+ * independent identity to look up by its own `id`). Gated `project.read` —
+ * exactly as sensitive as the project record this history belongs to, no new
+ * permission code. NOT audited (a pure read, like every other `GET` here).
  * =============================================================================
  */
 @Controller('organization/projects')
@@ -122,5 +133,12 @@ export class ProjectController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<Project> {
     return this.projectService.transition(id, dto.targetStatus, { id: user.id, username: user.username });
+  }
+
+  @Get(':id/status-transitions')
+  @RequirePermissions('project.read')
+  async getStatusTransitions(@Param('id') id: string): Promise<{ transitions: ProjectStatusTransition[] }> {
+    const transitions = await this.projectService.getStatusTransitions(id);
+    return { transitions };
   }
 }

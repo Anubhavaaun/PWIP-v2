@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { DataTable, DataTableColumn, ErrorState, LoadingState, StatusBadge, toneForProjectStatus } from '@pwip/command-components';
+import { FeatureGate } from '../feature-flags/feature-gate';
 import { ProjectStaffingSummary, useOrganizationQuery } from '../organization-query/organization-query-context';
 import { useQueryResource } from '../organization-query/use-query-resource';
 import './organization-page.css';
@@ -18,6 +20,21 @@ import './organization-page.css';
  * just one and discarding the rest; a staffing reviewer needs to see how a
  * project's total commitment splits across its assigned headcount, not just
  * the headline percentage.
+ *
+ * === The "Intelligence" column — Phase 2.5's drill-down entry point ===
+ * A trailing, unsortable column rendering a `<FeatureGate flag="project-
+ * intelligence">`-gated `<Link>` into `ProjectIntelligencePage`
+ * (`/organization/projects/:projectId/intelligence`) — the discovery surface
+ * for that page. It is deliberately NOT a static `<SidebarNav>` entry: that
+ * page is project-SCOPED (`:projectId`-parameterized), so there is no single
+ * link a sidebar could gate the way it gates the five flat Organization Query
+ * routes. Drilling down from the row whose project you already care about is
+ * the natural entry point — and gating the LINK (rather than the route, which
+ * stays guarded only by `<RequirePermission permission="project.read">`,
+ * mirroring the backend controller's own posture — see `App`'s header) keeps
+ * feature-flag gating exactly where the rest of this codebase keeps it: a
+ * frontend-rendering concern, never a backend-enforcement one (no controller
+ * anywhere carries `@RequireFeatureFlag`; see that decorator's header).
  * =============================================================================
  */
 export function ProjectStaffingPage() {
@@ -81,6 +98,18 @@ export function ProjectStaffingPage() {
         render: (row) => `${row.allocationUtilizationPercent.toFixed(2)}%`,
         sortAccessor: (row) => row.allocationUtilizationPercent,
         align: 'right',
+      },
+      {
+        key: 'intelligence',
+        header: 'Intelligence',
+        render: (row) => (
+          <FeatureGate flag="project-intelligence">
+            <Link to={`/organization/projects/${row.projectId}/intelligence`} className="organization-page__link">
+              View intelligence →
+            </Link>
+          </FeatureGate>
+        ),
+        align: 'center',
       },
     ],
     [],

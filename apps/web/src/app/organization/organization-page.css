@@ -39,3 +39,17 @@
   font-size: 0.75rem;
   color: var(--shell-color-muted, #8a96a3);
 }
+
+/* Drill-down link within a `<DataTable>` cell — e.g. `ProjectStaffingPage`'s "View intelligence →" link to `ProjectIntelligencePage`. Deliberately small and unobtrusive: a row-level navigation affordance, not a primary action. */
+.organization-page__link {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--shell-color-accent, #2f6fed);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.organization-page__link:hover,
+.organization-page__link:focus-visible {
+  text-decoration: underline;
+}

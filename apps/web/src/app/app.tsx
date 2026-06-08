@@ -10,6 +10,7 @@ import { OrganizationTreePage } from './organization/organization-tree-page';
 import { PoolCapacityPage } from './organization/pool-capacity-page';
 import { ProjectStaffingPage } from './organization/project-staffing-page';
 import { UtilizationSummaryPage } from './organization/utilization-summary-page';
+import { ProjectIntelligencePage } from './project-intelligence/project-intelligence-page';
 
 /**
  * App
@@ -43,6 +44,20 @@ import { UtilizationSummaryPage } from './organization/utilization-summary-page'
  *    and "**Route Protection**" applied together: `<SidebarNav>` (via `<Can>`)
  *    hides the links, and this guard backstops any visitor who arrives by
  *    URL anyway — two layers reading the exact same permission code.
+ *
+ *  - **Project Intelligence** (`/organization/projects/:projectId/intelligence`,
+ *    Phase 2.5): a project-scoped DETAIL route — the first route in this table
+ *    to carry a URL param — reached by drilling down from a row in
+ *    `ProjectStaffingPage`'s table, not from a static sidebar entry (a
+ *    parameterized destination has no single static link to gate). Wrapped in
+ *    `<RequirePermission permission="project.read">`, mirroring
+ *    `ProjectIntelligenceQueryController`'s own
+ *    `@RequirePermissions('project.read')` guard — the same "two layers
+ *    reading the same permission code" posture as the five routes above, just
+ *    keyed to the permission code the new aggregate's OWN controller actually
+ *    enforces (it composes `ProjectService`/`ProjectFinancialService`/etc.,
+ *    not `OrganizationQueryService` — so it carries `project.read`, not
+ *    `organization-query.read`).
  *
  *  - A trailing wildcard redirects anything unmatched back to `/` — inside
  *    the shell, `<ProtectedRoute>` takes over from there for signed-out
@@ -101,6 +116,15 @@ export function App() {
           element={
             <RequirePermission permission="organization-query.read">
               <UtilizationSummaryPage />
+            </RequirePermission>
+          }
+        />
+
+        <Route
+          path="/organization/projects/:projectId/intelligence"
+          element={
+            <RequirePermission permission="project.read">
+              <ProjectIntelligencePage />
             </RequirePermission>
           }
         />
