@@ -61,83 +61,22 @@ const ORGANIZATION_ITEMS: NavItem[] = [
 ];
 
 /**
- * Phase 3.2 addition — the five Transfer Intelligence routes, gated by the
- * SAME `transfer.read` permission `TransferIntelligenceQueryController`
- * enforces on every one of its routes (see `App`'s header for the full "two
- * layers reading the same permission code" rationale this group's `<Can>`
- * wrapper below restates). `end: true` on the dashboard entry only — the same
- * "don't let a prefix route stay highlighted on every child page" reasoning
- * `PRIMARY_ITEMS`'s `Dashboard` entry documents, needed here because
- * `/transfer-intelligence` is a literal prefix of every other route in this group.
- */
-const TRANSFER_INTELLIGENCE_ITEMS: NavItem[] = [
-  { to: '/transfer-intelligence', label: 'Dashboard', end: true },
-  { to: '/transfer-intelligence/pipeline', label: 'Pipeline' },
-  { to: '/transfer-intelligence/aging', label: 'Aging' },
-  { to: '/transfer-intelligence/source-destination', label: 'Source / Destination' },
-  { to: '/transfer-intelligence/employees', label: 'Employee History' },
-];
-
-/**
- * Phase 4.1 addition — the three Resource Gap routes, gated by the SAME
- * `organization-query.read` permission `ResourceGapController` enforces on
- * every one of its routes (see `App`'s header for the full "two layers
- * reading the same permission code" rationale this group's `<Can>` wrapper
- * below restates — generalized here from `transfer.read` one domain over to
- * `organization-query.read`, the permission this engine's own controller
- * actually carries). `end: true` on the dashboard entry only — the same
- * "don't let a prefix route stay highlighted on every child page" reasoning
- * `TRANSFER_INTELLIGENCE_ITEMS`'s `Dashboard` entry documents, needed here
- * because `/resource-gap` is a literal prefix of every other route in this group.
+ * Resource Gap — five sub-pages (executive summary as landing).
+ * Gated by `organization-query.read` (same as ResourceGapController).
  */
 const RESOURCE_GAP_ITEMS: NavItem[] = [
-  { to: '/resource-gap', label: 'Dashboard', end: true },
-  { to: '/resource-gap/pools', label: 'Pool Gap Analysis' },
+  { to: '/resource-gap', label: 'Executive Summary', end: true },
+  { to: '/resource-gap/surplus-pools', label: 'Surplus Pools' },
+  { to: '/resource-gap/deficit-pools', label: 'Deficit Pools' },
+  { to: '/resource-gap/pool-analysis', label: 'Pool Analysis' },
   { to: '/resource-gap/critical', label: 'Critical Shortages' },
 ];
 
 /**
- * Phase 4.2 addition — the four Resource Planning Intelligence routes, gated
- * by the SAME `organization-query.read` permission `ResourcePlanningController`
- * enforces on every one of its routes (see `App`'s header for the full "two
- * layers reading the same permission code" rationale this group's `<Can>`
- * wrapper below restates — generalized here, one composition further out, from
- * `ResourceGapController`'s own `organization-query.read` carriage: this layer
- * composes over `ResourceGapService` and therefore carries the identical
- * permission its source engine does). `end: true` on the dashboard entry
- * only — the same "don't let a prefix route stay highlighted on every child
- * page" reasoning `RESOURCE_GAP_ITEMS`'s `Dashboard` entry documents, needed
- * here because `/resource-planning` is a literal prefix of every other route
- * in this group.
- */
-const RESOURCE_PLANNING_ITEMS: NavItem[] = [
-  { to: '/resource-planning', label: 'Dashboard', end: true },
-  { to: '/resource-planning/pressure', label: 'Workforce Pressure' },
-  { to: '/resource-planning/planning-focus-risk', label: 'Planning-Focus Risk' },
-  { to: '/resource-planning/balancing-opportunities', label: 'Balancing Opportunities' },
-];
-
-/**
- * Phase 5.1 addition — the four Executive Intelligence & Reporting routes,
- * gated by the SAME `organization-query.read` permission
- * `ExecutiveIntelligenceController` enforces on every one of its routes (see
- * `App`'s header for the full "two layers reading the same permission code"
- * rationale this group's `<Can>` wrapper below restates — generalized here,
- * one composition layer further out still, from `ResourcePlanningController`'s
- * own `organization-query.read` carriage: this layer composes over all four
- * read engines above and therefore carries the identical permission every one
- * of them already does — a caller who can already see each domain separately
- * gains no new visibility from seeing them composed into one). `end: true` on
- * the dashboard entry only — the same "don't let a prefix route stay
- * highlighted on every child page" reasoning `RESOURCE_PLANNING_ITEMS`'s
- * `Dashboard` entry documents, needed here because `/executive-intelligence`
- * is a literal prefix of every other route in this group.
+ * Executive Intelligence — dashboard only (single command-center page).
  */
 const EXECUTIVE_INTELLIGENCE_ITEMS: NavItem[] = [
   { to: '/executive-intelligence', label: 'Dashboard', end: true },
-  { to: '/executive-intelligence/alerts', label: 'Cross-Domain Alerts' },
-  { to: '/executive-intelligence/organization-health', label: 'Organization Health' },
-  { to: '/executive-intelligence/planning-outlook', label: 'Planning Outlook' },
 ];
 
 const EXECUTIVE_REPORTING_ITEMS: NavItem[] = [
@@ -176,24 +115,10 @@ export function SidebarNav() {
         </div>
       </Can>
 
-      <Can permission="transfer.read">
-        <div className="sidebar-nav__section">
-          <span className="sidebar-nav__heading">Transfer Intelligence</span>
-          <ul className="sidebar-nav__group">{TRANSFER_INTELLIGENCE_ITEMS.map(renderItem)}</ul>
-        </div>
-      </Can>
-
       <Can permission="organization-query.read">
         <div className="sidebar-nav__section">
           <span className="sidebar-nav__heading">Resource Gap</span>
           <ul className="sidebar-nav__group">{RESOURCE_GAP_ITEMS.map(renderItem)}</ul>
-        </div>
-      </Can>
-
-      <Can permission="organization-query.read">
-        <div className="sidebar-nav__section">
-          <span className="sidebar-nav__heading">Resource Planning</span>
-          <ul className="sidebar-nav__group">{RESOURCE_PLANNING_ITEMS.map(renderItem)}</ul>
         </div>
       </Can>
 

@@ -14,6 +14,7 @@ import {
   StatusBadge,
   toneForResourceGapStatus,
 } from '@pwip/command-components';
+import { ExportActions, downloadCsv } from '../layout/export-actions';
 import { GapDirection, PoolResourceGap, useResourceGap } from './resource-gap-context';
 import { useQueryResource } from '../organization-query/use-query-resource';
 import './resource-gap-page.css';
@@ -193,13 +194,17 @@ export function CriticalShortagesPage() {
       </Link>
 
       <header className="rg-page__header">
-        <h1 className="rg-page__title">Critical Shortages</h1>
-        <p className="rg-page__subtitle">
-          Only the pools whose overall status has crossed into CRITICAL_SHORTAGE — currently-active allocations are
-          drawing on these pools' active headcount well beyond what they can sustainably supply (more than 25% of
-          available capacity short). See the Pool Gap Analysis page for every pool's full breakdown, including the
-          broader Shortage band.
-        </p>
+        <div className="rg-page__header-row">
+          <div>
+            <h1 className="rg-page__title">Critical Shortages</h1>
+            <p className="rg-page__subtitle">
+              Only the pools whose overall status has crossed into CRITICAL_SHORTAGE — currently-active allocations are
+              drawing on these pools' active headcount well beyond what they can sustainably supply (more than 25% of
+              available capacity short). See the Pool Analysis page for every pool's full breakdown.
+            </p>
+          </div>
+          <ExportActions label="Critical Shortages" onExportCsv={data && data.pools.length > 0 ? () => downloadCsv('critical-shortages.csv', data.pools.map((p) => ({ Pool: p.poolName, Code: p.poolCode, ZIC: p.isSharedPool ? 'Shared' : p.zic?.name ?? '', Available: p.supply.availableEmployees, Required: p.demand.requiredEmployees, 'Headcount Gap': p.gap.headcountGap, Status: p.status }))) : undefined} />
+        </div>
       </header>
 
       {isLoading && <LoadingState label="Loading critical shortages…" />}

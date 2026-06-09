@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { Link } from 'react-router-dom';
 import { AnalyticsSection, EmptyState, ErrorState, HealthGauge, HealthGaugeLevel, LoadingState, StatusBadge, SummaryCard } from '@pwip/command-components';
+import { ExportActions } from '../layout/export-actions';
 import { ExecutiveSummary, ResourceGapStatus, useExecutiveIntelligence } from './executive-intelligence-context';
 import { useQueryResource } from '../organization-query/use-query-resource';
 import './executive-intelligence-page.css';
@@ -141,13 +141,15 @@ export function ExecutiveDashboardPage() {
   return (
     <div className="ei-page">
       <header className="ei-page__header">
-        <h1 className="ei-page__title">Executive Intelligence</h1>
-        <p className="ei-page__subtitle">
-          A single, organization-wide headline view composed from four already-built read engines — Organization
-          Query, Transfer Intelligence, Resource Gap, and Resource Planning. A read-only reporting layer: every figure
-          here is selected, never re-derived, from a sibling engine's own already-computed response (see each card's
-          source view for the full breakdown behind its headline).
-        </p>
+        <div className="ei-page__header-row">
+          <div>
+            <h1 className="ei-page__title">Executive Intelligence</h1>
+            <p className="ei-page__subtitle">
+              Organization-wide command center — workforce health, resource position, and critical alerts at a glance.
+            </p>
+          </div>
+          <ExportActions label="Executive Dashboard" />
+        </div>
       </header>
 
       {isLoading && <LoadingState label="Loading executive summary…" />}
@@ -170,43 +172,52 @@ export function ExecutiveDashboardPage() {
 
           {organizationHealthLevel && (
             <>
-              {/* --- Organization health dashboard — Phase 6.0 "Analytics Visualization Layer" --- */}
+              {/* --- Workforce Health Score --- */}
               <AnalyticsSection
-                title="Organization Health"
-                description="The same organization-wide resource-gap verdict the 'Resource Gap' card above headlines — read as an at-a-glance health gauge, from healthy (balanced or in surplus) through critical (the most severe gap the engine can classify)."
+                title="Workforce Health Score"
+                description="Organization-wide resource-gap verdict — from healthy (balanced or surplus) through critical (most severe gap classification)."
               >
                 <HealthGauge
                   level={organizationHealthLevel}
                   label={RESOURCE_GAP_STATUS_LABELS[data.resourceGap.organizationStatus]}
-                  description={`Organization-wide resource-gap status: ${RESOURCE_GAP_STATUS_LABELS[data.resourceGap.organizationStatus]} — ${data.resourceGap.statusCounts.CRITICAL_SHORTAGE.toLocaleString()} pool(s) currently in critical shortage.`}
+                  description={`Organization status: ${RESOURCE_GAP_STATUS_LABELS[data.resourceGap.organizationStatus]} — ${data.resourceGap.statusCounts.CRITICAL_SHORTAGE.toLocaleString()} pool(s) in critical shortage.`}
                 />
               </AnalyticsSection>
             </>
           )}
 
-          <nav className="ei-card-grid" aria-label="Executive intelligence views">
-            <Link to="/executive-intelligence/alerts" className="ei-card">
-              <h2 className="ei-card__title">Cross-Domain Alerts</h2>
-              <p className="ei-card__note">
-                Every currently-open escalation across Resource Gap, Workforce Pressure, and Planning-Focus Risk —
-                <StatusBadge label="Critical" tone="danger" /> first, then <StatusBadge label="Warning" tone="warning" />.
-              </p>
-            </Link>
-            <Link to="/executive-intelligence/organization-health" className="ei-card">
-              <h2 className="ei-card__title">Organization Health</h2>
-              <p className="ei-card__note">
-                Every pool's utilization, resource-gap status, and workforce pressure — joined into one row, side by
-                side, so a reviewer sees all three signals for a pool at a glance.
-              </p>
-            </Link>
-            <Link to="/executive-intelligence/planning-outlook" className="ei-card">
-              <h2 className="ei-card__title">Planning Outlook</h2>
-              <p className="ei-card__note">
-                The organization's planning headline counts, plus a bounded, ranked cut of the highest-pressure pools
-                and the most promising balancing pairings already identified.
-              </p>
-            </Link>
-          </nav>
+          {/* --- Critical Alerts --- */}
+          {(data.resourceGap.statusCounts.CRITICAL_SHORTAGE > 0 || data.transfers.activeRequests > 0) && (
+            <section className="ei-card" aria-label="Critical alerts">
+              <h2 className="ei-card__title">Critical Alerts</h2>
+              <div className="ei-alerts-list">
+                {data.resourceGap.statusCounts.CRITICAL_SHORTAGE > 0 && (
+                  <div className="ei-alert ei-alert--critical">
+                    <StatusBadge label="Critical" tone="danger" />
+                    <span>
+                      {data.resourceGap.statusCounts.CRITICAL_SHORTAGE.toLocaleString()} pool(s) in critical shortage — review Resource Gap for immediate action.
+                    </span>
+                  </div>
+                )}
+                {data.resourceGap.statusCounts.SHORTAGE > 0 && (
+                  <div className="ei-alert ei-alert--warning">
+                    <StatusBadge label="Warning" tone="warning" />
+                    <span>
+                      {data.resourceGap.statusCounts.SHORTAGE.toLocaleString()} pool(s) in shortage — monitor closely.
+                    </span>
+                  </div>
+                )}
+                {data.transfers.activeRequests > 0 && (
+                  <div className="ei-alert ei-alert--info">
+                    <StatusBadge label="Info" tone="info" />
+                    <span>
+                      {data.transfers.activeRequests.toLocaleString()} active transfer request(s) pending resolution.
+                    </span>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
         </>
       )}
     </div>

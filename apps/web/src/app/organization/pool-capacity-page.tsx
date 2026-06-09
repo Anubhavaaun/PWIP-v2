@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { DataTable, DataTableColumn, ErrorState, LoadingState, StatusBadge, toneForActive } from '@pwip/command-components';
+import { ExportActions, downloadCsv } from '../layout/export-actions';
 import { PoolCapacitySummary, useOrganizationQuery } from '../organization-query/organization-query-context';
 import { useQueryResource } from '../organization-query/use-query-resource';
 import './organization-page.css';
@@ -92,13 +93,33 @@ export function PoolCapacityPage() {
     [],
   );
 
+  function handleExportCsv(): void {
+    if (!data) return;
+    downloadCsv('pool-capacity.csv', data.map((row) => ({
+      Pool: row.poolName,
+      Code: row.poolCode,
+      ZIC: row.isSharedPool ? 'Shared' : row.zic?.name ?? '',
+      Kind: row.isSharedPool ? 'Shared' : 'Owned',
+      'Total Employees': row.totalEmployees,
+      'Active Employees': row.activeEmployees,
+      'Allocated Employees': row.allocatedEmployees,
+      'Available Employees': row.availableEmployees,
+      'Avg Utilization %': row.averageUtilizationPercent.toFixed(2),
+    })));
+  }
+
   return (
     <div className="organization-page">
       <header className="organization-page__header">
-        <h1 className="organization-page__title">Pool Capacity</h1>
-        <p className="organization-page__subtitle">
-          Headcount, allocation, and utilization for every employee pool. Sort or filter to find a specific pool.
-        </p>
+        <div className="organization-page__header-row">
+          <div>
+            <h1 className="organization-page__title">Pool Capacity</h1>
+            <p className="organization-page__subtitle">
+              Headcount, allocation, and utilization for every employee pool. Sort or filter to find a specific pool.
+            </p>
+          </div>
+          <ExportActions label="Pool Capacity" onExportCsv={handleExportCsv} />
+        </div>
       </header>
 
       <div className="organization-page__body">

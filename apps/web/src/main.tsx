@@ -11,8 +11,6 @@ import { FeatureFlagProvider } from './app/feature-flags/feature-flag-context';
 import { OrganizationQueryProvider } from './app/organization-query/organization-query-context';
 import { ProjectIntelligenceProvider } from './app/project-intelligence/project-intelligence-context';
 import { ResourceGapProvider } from './app/resource-gap/resource-gap-context';
-import { ResourcePlanningProvider } from './app/resource-planning/resource-planning-context';
-import { TransferIntelligenceProvider } from './app/transfer-intelligence/transfer-intelligence-context';
 
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement,
@@ -87,45 +85,16 @@ root.render(
         rationale, including the one place it deliberately diverges from
         `OrganizationQueryContext` (Decimal fields stay `string`, not `number`).
 
-        TransferIntelligenceProvider is nested innermost of all — the Phase
-        3.2 addition backing the five Transfer Intelligence pages
-        (`GET /transfer-intelligence/*`). It is `OrganizationQueryProvider`'s
-        direct sibling in spirit and shape once again: five independent
-        `fetchX(): Promise<...>` seams, no cached state of its own, each page
-        owning its own `(loading, error, data)` lifecycle via the same shared
-        `useQueryResource` hook. Unlike `ProjectIntelligenceProvider`, it has
-        no `Prisma.Decimal` boundary to mind at all — `TransferRequest` (see
-        its schema) carries none, so every figure this layer computes or
-        passes through is already a plain `number`/`string`/`null`. See
-        ./app/transfer-intelligence/transfer-intelligence-context for the
-        full rationale.
-
         ResourceGapProvider is nested innermost of all — the Phase 4.1
-        addition backing the three Resource Gap pages
-        (`GET /resource-gap/*`). It is `TransferIntelligenceProvider`'s direct
-        sibling in spirit and shape once again: four independent
-        `fetchX(): Promise<...>` seams (one parameterized by `poolId`), no
-        cached state of its own, each page owning its own
+        addition backing the Resource Gap pages (`GET /resource-gap/*`).
+        Four independent `fetchX(): Promise<...>` seams (one parameterized
+        by `poolId`), no cached state of its own, each page owning its own
         `(loading, error, data)` lifecycle via the same shared
-        `useQueryResource` hook. Like `TransferIntelligenceProvider`, it has
-        no `Prisma.Decimal` boundary to mind — `ResourceGapService` normalizes
-        every `Decimal` to `number` at the query boundary (see that service's
+        `useQueryResource` hook. `ResourceGapService` normalizes every
+        `Decimal` to `number` at the query boundary (see that service's
         `toNumber`/`round2` helpers), so every figure this layer passes
         through is already a plain `number`/`string`/`null`. See
         ./app/resource-gap/resource-gap-context for the full rationale.
-
-        ResourcePlanningProvider is nested innermost of all — the Phase 4.2
-        addition backing the four Resource Planning Intelligence pages
-        (`GET /resource-planning/*`). It is `ResourceGapProvider`'s direct
-        sibling in spirit and shape once again: four independent
-        `fetchX(): Promise<...>` seams, no cached state of its own, each page
-        owning its own `(loading, error, data)` lifecycle via the same shared
-        `useQueryResource` hook. Like `ResourceGapProvider`, it has no
-        `Prisma.Decimal` boundary to mind — `ResourcePlanningService` composes
-        ENTIRELY over `ResourceGapService`'s own already-normalized outputs
-        (nothing here ever touches a `Decimal`), so every figure this layer
-        passes through is already a plain `number`/`string`/`null`. See
-        ./app/resource-planning/resource-planning-context for the full rationale.
 
         ExecutiveIntelligenceProvider is nested innermost of all — the Phase
         5.1 addition backing the four Executive Intelligence pages
@@ -163,17 +132,13 @@ root.render(
             <AuditProvider>
               <OrganizationQueryProvider>
                 <ProjectIntelligenceProvider>
-                  <TransferIntelligenceProvider>
-                    <ResourceGapProvider>
-                      <ResourcePlanningProvider>
-                        <ExecutiveIntelligenceProvider>
-                          <ExecutiveReportingProvider>
-                            <App />
-                          </ExecutiveReportingProvider>
-                        </ExecutiveIntelligenceProvider>
-                      </ResourcePlanningProvider>
-                    </ResourceGapProvider>
-                  </TransferIntelligenceProvider>
+                  <ResourceGapProvider>
+                    <ExecutiveIntelligenceProvider>
+                      <ExecutiveReportingProvider>
+                        <App />
+                      </ExecutiveReportingProvider>
+                    </ExecutiveIntelligenceProvider>
+                  </ResourceGapProvider>
                 </ProjectIntelligenceProvider>
               </OrganizationQueryProvider>
             </AuditProvider>

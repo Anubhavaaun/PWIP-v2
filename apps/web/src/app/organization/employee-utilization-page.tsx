@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { DataTable, DataTableColumn, ErrorState, LoadingState, StatusBadge, toneForOverallocated } from '@pwip/command-components';
+import { ExportActions, downloadCsv } from '../layout/export-actions';
 import { EmployeeAllocationSummary, useOrganizationQuery } from '../organization-query/organization-query-context';
 import { useQueryResource } from '../organization-query/use-query-resource';
 import './organization-page.css';
@@ -87,10 +88,15 @@ export function EmployeeUtilizationPage() {
   return (
     <div className="organization-page">
       <header className="organization-page__header">
-        <h1 className="organization-page__title">Employee Utilization</h1>
-        <p className="organization-page__subtitle">
-          Per-employee allocation, utilization, and overallocation status across all active assignments.
-        </p>
+        <div className="organization-page__header-row">
+          <div>
+            <h1 className="organization-page__title">Employee Utilization</h1>
+            <p className="organization-page__subtitle">
+              Per-employee allocation, utilization, and overallocation status across all active assignments.
+            </p>
+          </div>
+          <ExportActions label="Employee Utilization" onExportCsv={data ? () => downloadCsv('employee-utilization.csv', data.map((r) => ({ Employee: r.employeeName, Code: r.employeeCode, Pool: r.pool?.name ?? '', 'Utilization %': r.utilizationPercent, 'Active Projects': r.activeProjects, Overallocated: r.overallocated ? 'Yes' : 'No' }))) : undefined} />
+        </div>
       </header>
 
       <div className="organization-page__body">

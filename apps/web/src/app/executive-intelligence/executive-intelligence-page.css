@@ -269,6 +269,51 @@
   color: var(--command-color-muted, #8a96a3);
 }
 
+/* --- Page header row — title/subtitle left, export actions right --- */
+
+.ei-page__header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+/* --- Critical alerts feed (simplified single-page version) --- */
+
+.ei-alerts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.ei-alert--critical,
+.ei-alert--warning,
+.ei-alert--info {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  border-radius: var(--radius-md, 0.625rem);
+  font-size: 0.875rem;
+  color: var(--command-color-text, #1f2933);
+}
+
+.ei-alert--critical {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+.ei-alert--warning {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+}
+
+.ei-alert--info {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+}
+
 /* --- Responsive — narrower viewports get tighter card padding and a single-column card grid --- */
 
 @media (max-width: 40rem) {

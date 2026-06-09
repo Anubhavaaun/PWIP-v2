@@ -25,6 +25,7 @@ import {
   ProjectIntelligenceSummary,
   useProjectIntelligence,
 } from './project-intelligence-context';
+import { ExportActions } from '../layout/export-actions';
 import { useQueryResource } from '../organization-query/use-query-resource';
 import './project-intelligence-page.css';
 
@@ -417,18 +418,23 @@ export function ProjectIntelligencePage() {
       {!isLoading && !error && data && (
         <>
           <header className="pi-page__header">
-            <div className="pi-page__heading">
-              <h1 className="pi-page__title">{data.project.name}</h1>
-              <StatusBadge label={data.project.status} tone={toneForProjectStatus(data.project.status)} />
+            <div className="pi-page__header-row">
+              <div>
+                <div className="pi-page__heading">
+                  <h1 className="pi-page__title">{data.project.name}</h1>
+                  <StatusBadge label={data.project.status} tone={toneForProjectStatus(data.project.status)} />
+                </div>
+                <p className="pi-page__subtitle">
+                  {data.project.code}
+                  {data.project.description ? ` · ${data.project.description}` : ''}
+                </p>
+                <p className="pi-page__meta">
+                  Planned {formatDate(data.project.plannedStartDate)} – {formatDate(data.project.plannedEndDate)}
+                  {data.project.actualEndDate ? ` · Completed ${formatDate(data.project.actualEndDate)}` : ''}
+                </p>
+              </div>
+              <ExportActions label="Project Intelligence" />
             </div>
-            <p className="pi-page__subtitle">
-              {data.project.code}
-              {data.project.description ? ` · ${data.project.description}` : ''}
-            </p>
-            <p className="pi-page__meta">
-              Planned {formatDate(data.project.plannedStartDate)} – {formatDate(data.project.plannedEndDate)}
-              {data.project.actualEndDate ? ` · Completed ${formatDate(data.project.actualEndDate)}` : ''}
-            </p>
           </header>
 
           <section className="pi-summary-grid" aria-label="Headline metrics">

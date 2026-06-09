@@ -4,10 +4,7 @@ import { ProtectedRoute } from './auth/protected-route';
 import { RequirePermission } from './auth/require-permission';
 import { UnauthorizedPage } from './auth/unauthorized-page';
 import { DashboardHome } from './dashboard/dashboard-home';
-import { ExecutiveAlertsPage } from './executive-intelligence/executive-alerts-page';
 import { ExecutiveDashboardPage } from './executive-intelligence/executive-dashboard-page';
-import { OrganizationHealthPage } from './executive-intelligence/organization-health-page';
-import { PlanningOutlookPage } from './executive-intelligence/planning-outlook-page';
 import { ExecutiveReportsDashboardPage } from './executive-reporting/executive-reports-dashboard-page';
 import { ExecutiveSummaryReportPage } from './executive-reporting/executive-summary-report-page';
 import { PortfolioReportPage } from './executive-reporting/portfolio-report-page';
@@ -21,17 +18,10 @@ import { ProjectStaffingPage } from './organization/project-staffing-page';
 import { UtilizationSummaryPage } from './organization/utilization-summary-page';
 import { ProjectIntelligencePage } from './project-intelligence/project-intelligence-page';
 import { CriticalShortagesPage } from './resource-gap/critical-shortages-page';
+import { DeficitPoolsPage } from './resource-gap/deficit-pools-page';
 import { PoolGapAnalysisPage } from './resource-gap/pool-gap-analysis-page';
-import { ResourceGapDashboardPage } from './resource-gap/resource-gap-dashboard-page';
-import { BalancingOpportunitiesPage } from './resource-planning/balancing-opportunities-page';
-import { PlanningFocusRiskPage } from './resource-planning/planning-focus-risk-page';
-import { ResourcePlanningDashboardPage } from './resource-planning/resource-planning-dashboard-page';
-import { WorkforcePressurePage } from './resource-planning/workforce-pressure-page';
-import { EmployeeTransferHistoryPage } from './transfer-intelligence/employee-transfer-history-page';
-import { TransferAgingPage } from './transfer-intelligence/transfer-aging-page';
-import { TransferDashboardPage } from './transfer-intelligence/transfer-dashboard-page';
-import { TransferPipelinePage } from './transfer-intelligence/transfer-pipeline-page';
-import { TransferSourceDestinationPage } from './transfer-intelligence/transfer-source-destination-page';
+import { ResourceGapExecutiveSummaryPage } from './resource-gap/resource-gap-executive-summary-page';
+import { SurplusPoolsPage } from './resource-gap/surplus-pools-page';
 
 /**
  * App
@@ -251,56 +241,31 @@ export function App() {
         />
 
         <Route
-          path="/transfer-intelligence"
-          element={
-            <RequirePermission permission="transfer.read">
-              <TransferDashboardPage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="/transfer-intelligence/pipeline"
-          element={
-            <RequirePermission permission="transfer.read">
-              <TransferPipelinePage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="/transfer-intelligence/aging"
-          element={
-            <RequirePermission permission="transfer.read">
-              <TransferAgingPage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="/transfer-intelligence/source-destination"
-          element={
-            <RequirePermission permission="transfer.read">
-              <TransferSourceDestinationPage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="/transfer-intelligence/employees"
-          element={
-            <RequirePermission permission="transfer.read">
-              <EmployeeTransferHistoryPage />
-            </RequirePermission>
-          }
-        />
-
-        <Route
           path="/resource-gap"
           element={
             <RequirePermission permission="organization-query.read">
-              <ResourceGapDashboardPage />
+              <ResourceGapExecutiveSummaryPage />
             </RequirePermission>
           }
         />
         <Route
-          path="/resource-gap/pools"
+          path="/resource-gap/surplus-pools"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <SurplusPoolsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/resource-gap/deficit-pools"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <DeficitPoolsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/resource-gap/pool-analysis"
           element={
             <RequirePermission permission="organization-query.read">
               <PoolGapAnalysisPage />
@@ -317,67 +282,10 @@ export function App() {
         />
 
         <Route
-          path="/resource-planning"
-          element={
-            <RequirePermission permission="organization-query.read">
-              <ResourcePlanningDashboardPage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="/resource-planning/pressure"
-          element={
-            <RequirePermission permission="organization-query.read">
-              <WorkforcePressurePage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="/resource-planning/planning-focus-risk"
-          element={
-            <RequirePermission permission="organization-query.read">
-              <PlanningFocusRiskPage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="/resource-planning/balancing-opportunities"
-          element={
-            <RequirePermission permission="organization-query.read">
-              <BalancingOpportunitiesPage />
-            </RequirePermission>
-          }
-        />
-
-        <Route
           path="/executive-intelligence"
           element={
             <RequirePermission permission="organization-query.read">
               <ExecutiveDashboardPage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="/executive-intelligence/alerts"
-          element={
-            <RequirePermission permission="organization-query.read">
-              <ExecutiveAlertsPage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="/executive-intelligence/organization-health"
-          element={
-            <RequirePermission permission="organization-query.read">
-              <OrganizationHealthPage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="/executive-intelligence/planning-outlook"
-          element={
-            <RequirePermission permission="organization-query.read">
-              <PlanningOutlookPage />
             </RequirePermission>
           }
         />

@@ -1,4 +1,5 @@
 import { EmptyState, ErrorState, LoadingState } from '@pwip/command-components';
+import { ExportActions } from '../layout/export-actions';
 import { UtilizationAggregate, useOrganizationQuery } from '../organization-query/organization-query-context';
 import { useQueryResource } from '../organization-query/use-query-resource';
 import './organization-page.css';
@@ -80,10 +81,15 @@ export function UtilizationSummaryPage() {
   return (
     <div className="organization-page">
       <header className="organization-page__header">
-        <h1 className="organization-page__title">Utilization Summary</h1>
-        <p className="organization-page__subtitle">
-          Organization-wide utilization, broken down by SBG, ZIC, and employee pool.
-        </p>
+        <div className="organization-page__header-row">
+          <div>
+            <h1 className="organization-page__title">Utilization Summary</h1>
+            <p className="organization-page__subtitle">
+              Organization-wide utilization, broken down by SBG, ZIC, and employee pool.
+            </p>
+          </div>
+          <ExportActions label="Utilization Summary" />
+        </div>
       </header>
 
       <div className="organization-page__body">

@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { DataTable, DataTableColumn, ErrorState, LoadingState, StatusBadge, toneForProjectStatus } from '@pwip/command-components';
 import { FeatureGate } from '../feature-flags/feature-gate';
+import { ExportActions, downloadCsv } from '../layout/export-actions';
 import { ProjectStaffingSummary, useOrganizationQuery } from '../organization-query/organization-query-context';
 import { useQueryResource } from '../organization-query/use-query-resource';
 import './organization-page.css';
@@ -118,10 +119,15 @@ export function ProjectStaffingPage() {
   return (
     <div className="organization-page">
       <header className="organization-page__header">
-        <h1 className="organization-page__title">Project Staffing</h1>
-        <p className="organization-page__subtitle">
-          Assigned headcount, allocation counts, and utilization metrics for every project.
-        </p>
+        <div className="organization-page__header-row">
+          <div>
+            <h1 className="organization-page__title">Project Staffing</h1>
+            <p className="organization-page__subtitle">
+              Assigned headcount, allocation counts, and utilization metrics for every project.
+            </p>
+          </div>
+          <ExportActions label="Project Staffing" onExportCsv={data ? () => downloadCsv('project-staffing.csv', data.map((r) => ({ Project: r.projectName, Code: r.projectCode, Status: r.status, 'Assigned Employees': r.totalAssignedEmployees, 'Active Allocations': r.activeAllocations, 'Total Allocation %': r.totalAllocationPercent, 'Avg Allocation %': r.averageAllocationPercent }))) : undefined} />
+        </div>
       </header>
 
       <div className="organization-page__body">

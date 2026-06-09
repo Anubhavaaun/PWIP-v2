@@ -1,5 +1,6 @@
 import { ReactNode, useCallback, useState } from 'react';
 import { EmptyState, ErrorState, LoadingState, StatusBadge, StatusBadgeTone, toneForActive } from '@pwip/command-components';
+import { ExportActions } from '../layout/export-actions';
 import {
   OrgTreeEmployee,
   OrgTreeEmployeePool,
@@ -172,10 +173,15 @@ export function OrganizationTreePage() {
   return (
     <div className="organization-page">
       <header className="organization-page__header">
-        <h1 className="organization-page__title">Organization Tree</h1>
-        <p className="organization-page__subtitle">
-          SBGs, ZICs, employee pools, and employees — expand a node to see what it contains.
-        </p>
+        <div className="organization-page__header-row">
+          <div>
+            <h1 className="organization-page__title">Organization Tree</h1>
+            <p className="organization-page__subtitle">
+              SBGs, ZICs, employee pools, and employees — expand a node to see what it contains.
+            </p>
+          </div>
+          <ExportActions label="Organization Tree" />
+        </div>
       </header>
 
       <div className="organization-page__body">

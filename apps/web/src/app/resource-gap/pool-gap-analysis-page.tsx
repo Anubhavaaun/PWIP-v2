@@ -12,6 +12,7 @@ import {
   StatusBadge,
   toneForResourceGapStatus,
 } from '@pwip/command-components';
+import { ExportActions, downloadCsv } from '../layout/export-actions';
 import { GapDirection, PoolResourceGap, useResourceGap } from './resource-gap-context';
 import { useQueryResource } from '../organization-query/use-query-resource';
 import './resource-gap-page.css';
@@ -186,12 +187,17 @@ export function PoolGapAnalysisPage() {
       </Link>
 
       <header className="rg-page__header">
-        <h1 className="rg-page__title">Pool Gap Analysis</h1>
-        <p className="rg-page__subtitle">
-          Every employee pool's complete demand-vs-supply breakdown — headcount, planning-focus headcount, and
-          utilization capacity, each compared as "available vs. required" with its own surplus/shortage direction —
-          plus the engine's single overall severity verdict for that pool.
-        </p>
+        <div className="rg-page__header-row">
+          <div>
+            <h1 className="rg-page__title">Pool Analysis</h1>
+            <p className="rg-page__subtitle">
+              Every employee pool's complete demand-vs-supply breakdown — headcount, planning-focus headcount, and
+              utilization capacity, each compared as "available vs. required" with its own surplus/shortage direction —
+              plus the engine's single overall severity verdict for that pool.
+            </p>
+          </div>
+          <ExportActions label="Pool Analysis" onExportCsv={data && data.pools.length > 0 ? () => downloadCsv('pool-gap-analysis.csv', data.pools.map((p) => ({ Pool: p.poolName, Code: p.poolCode, ZIC: p.isSharedPool ? 'Shared' : p.zic?.name ?? '', Available: p.supply.availableEmployees, Required: p.demand.requiredEmployees, 'Headcount Gap': p.gap.headcountGap, Status: p.status }))) : undefined} />
+        </div>
       </header>
 
       {isLoading && <LoadingState label="Loading pool gap analysis…" />}

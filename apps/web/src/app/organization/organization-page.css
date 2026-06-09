@@ -16,6 +16,14 @@
   gap: 0.25rem;
 }
 
+.organization-page__header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
 .organization-page__title {
   margin: 0;
   font-size: 1.375rem;
