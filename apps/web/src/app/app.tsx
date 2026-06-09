@@ -22,6 +22,11 @@ import { DeficitPoolsPage } from './resource-gap/deficit-pools-page';
 import { PoolGapAnalysisPage } from './resource-gap/pool-gap-analysis-page';
 import { ResourceGapExecutiveSummaryPage } from './resource-gap/resource-gap-executive-summary-page';
 import { SurplusPoolsPage } from './resource-gap/surplus-pools-page';
+import { ResourceAllocationDashboardPage } from './resource-allocation/resource-allocation-dashboard-page';
+import { ResourceAllocationEmployeesPage } from './resource-allocation/resource-allocation-employees-page';
+import { ResourceAllocationProjectsPage } from './resource-allocation/resource-allocation-projects-page';
+import { ResourceAllocationSbgZicPage } from './resource-allocation/resource-allocation-sbg-zic-page';
+import { ResourceAllocationAlertsPage } from './resource-allocation/resource-allocation-alerts-page';
 
 /**
  * App
@@ -327,6 +332,47 @@ export function App() {
           element={
             <RequirePermission permission="organization-query.read">
               <PortfolioReportPage />
+            </RequirePermission>
+          }
+        />
+
+        <Route
+          path="/resource-allocation"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <ResourceAllocationDashboardPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/resource-allocation/employees"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <ResourceAllocationEmployeesPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/resource-allocation/projects"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <ResourceAllocationProjectsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/resource-allocation/hierarchy"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <ResourceAllocationSbgZicPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/resource-allocation/alerts"
+          element={
+            <RequirePermission permission="organization-query.read">
+              <ResourceAllocationAlertsPage />
             </RequirePermission>
           }
         />

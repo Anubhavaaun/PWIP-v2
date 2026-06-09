@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web",
+      "runtimeExecutable": "/Users/anubhavsingh/.nvm/versions/node/v24.16.0/bin/pnpm",
+      "runtimeArgs": ["nx", "serve", "web"],
+      "cwd": "/Users/anubhavsingh/Desktop/PWIP-v2",
+      "port": 4200
+    }
+  ]
+}

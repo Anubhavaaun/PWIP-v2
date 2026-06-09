@@ -10,6 +10,7 @@ import { ExecutiveReportingProvider } from './app/executive-reporting/executive-
 import { FeatureFlagProvider } from './app/feature-flags/feature-flag-context';
 import { OrganizationQueryProvider } from './app/organization-query/organization-query-context';
 import { ProjectIntelligenceProvider } from './app/project-intelligence/project-intelligence-context';
+import { ResourceAllocationProvider } from './app/resource-allocation/resource-allocation-context';
 import { ResourceGapProvider } from './app/resource-gap/resource-gap-context';
 
 const root = ReactDOM.createRoot(
@@ -133,11 +134,13 @@ root.render(
               <OrganizationQueryProvider>
                 <ProjectIntelligenceProvider>
                   <ResourceGapProvider>
+                    <ResourceAllocationProvider>
                     <ExecutiveIntelligenceProvider>
                       <ExecutiveReportingProvider>
                         <App />
                       </ExecutiveReportingProvider>
                     </ExecutiveIntelligenceProvider>
+                    </ResourceAllocationProvider>
                   </ResourceGapProvider>
                 </ProjectIntelligenceProvider>
               </OrganizationQueryProvider>

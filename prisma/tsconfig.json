@@ -36,5 +36,5 @@
     "skipLibCheck": true,
     "strict": true
   },
-  "include": ["seed.ts"]
+  "include": ["seed.ts", "seed-mis.ts"]
 }

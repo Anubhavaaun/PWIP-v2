@@ -9,6 +9,7 @@ import { GlobalSearchModule } from '../modules/global-search/global-search.modul
 import { OrganizationModule } from '../modules/organization/organization.module';
 import { OrganizationQueryModule } from '../modules/organization-query/organization-query.module';
 import { ProjectIntelligenceQueryModule } from '../modules/project-intelligence-query/project-intelligence-query.module';
+import { ResourceAllocationModule } from '../modules/resource-allocation/resource-allocation.module';
 import { ResourceGapModule } from '../modules/resource-gap/resource-gap.module';
 import { ResourcePlanningModule } from '../modules/resource-planning/resource-planning.module';
 import { TransferIntelligenceQueryModule } from '../modules/transfer-intelligence-query/transfer-intelligence-query.module';
@@ -27,6 +28,7 @@ import { AppService } from './app.service';
     CalculatedMetricsModule,
     ProjectIntelligenceQueryModule,
     TransferIntelligenceQueryModule,
+    ResourceAllocationModule,
     ResourceGapModule,
     ResourcePlanningModule,
     ExecutiveIntelligenceModule,

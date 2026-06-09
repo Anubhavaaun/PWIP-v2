@@ -75,6 +75,14 @@ const RESOURCE_GAP_ITEMS: NavItem[] = [
 /**
  * Executive Intelligence — dashboard only (single command-center page).
  */
+const RESOURCE_ALLOCATION_ITEMS: NavItem[] = [
+  { to: '/resource-allocation', label: 'Overview', end: true },
+  { to: '/resource-allocation/employees', label: 'Employees → Projects' },
+  { to: '/resource-allocation/projects', label: 'Projects → Employees' },
+  { to: '/resource-allocation/hierarchy', label: 'SBG / ZIC Hierarchy' },
+  { to: '/resource-allocation/alerts', label: 'Allocation Alerts' },
+];
+
 const EXECUTIVE_INTELLIGENCE_ITEMS: NavItem[] = [
   { to: '/executive-intelligence', label: 'Dashboard', end: true },
 ];
@@ -119,6 +127,13 @@ export function SidebarNav() {
         <div className="sidebar-nav__section">
           <span className="sidebar-nav__heading">Resource Gap</span>
           <ul className="sidebar-nav__group">{RESOURCE_GAP_ITEMS.map(renderItem)}</ul>
+        </div>
+      </Can>
+
+      <Can permission="organization-query.read">
+        <div className="sidebar-nav__section">
+          <span className="sidebar-nav__heading">Resource Allocation</span>
+          <ul className="sidebar-nav__group">{RESOURCE_ALLOCATION_ITEMS.map(renderItem)}</ul>
         </div>
       </Can>
 
