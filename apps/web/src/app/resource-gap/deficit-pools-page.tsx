@@ -130,11 +130,13 @@ export function DeficitPoolsPage() {
           <DataTable
             columns={columns}
             rows={deficitPools}
-            rowKey={(row) => row.poolId}
-            defaultSortKey="gap"
-            defaultSortDir="asc"
+            getRowKey={(row) => row.poolId}
+            initialSortKey="gap"
+            initialSortDirection="asc"
             filterPlaceholder="Filter by pool name or code…"
             filterAccessor={(row) => `${row.poolName} ${row.poolCode}`}
+            emptyTitle="No deficit pools"
+            emptyDescription="No pools currently have more required employees than available."
           />
         )
       )}

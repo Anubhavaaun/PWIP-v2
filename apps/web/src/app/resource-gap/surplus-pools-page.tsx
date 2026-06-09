@@ -127,11 +127,13 @@ export function SurplusPoolsPage() {
           <DataTable
             columns={columns}
             rows={surplusPools}
-            rowKey={(row) => row.poolId}
-            defaultSortKey="gap"
-            defaultSortDir="desc"
+            getRowKey={(row) => row.poolId}
+            initialSortKey="gap"
+            initialSortDirection="desc"
             filterPlaceholder="Filter by pool name or code…"
             filterAccessor={(row) => `${row.poolName} ${row.poolCode}`}
+            emptyTitle="No surplus pools"
+            emptyDescription="No pools currently have more available employees than required."
           />
         )
       )}
