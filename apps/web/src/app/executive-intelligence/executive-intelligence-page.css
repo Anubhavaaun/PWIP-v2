@@ -314,6 +314,80 @@
   border: 1px solid #bfdbfe;
 }
 
+/* --- KPI grid — 4 per row, collapses to 2 then 1 on narrower viewports --- */
+
+.ei-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1rem;
+}
+
+@media (max-width: 56rem) {
+  .ei-kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* --- Status bands — badge + count row for resource gap / project status overviews --- */
+
+.ei-status-bands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.ei-status-band {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.875rem;
+  border-radius: var(--radius-md, 0.625rem);
+  background: var(--command-color-neutral-bg, #f7f9fb);
+  border: 1px solid var(--command-color-border, #e3e8ee);
+}
+
+.ei-status-band__count {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--command-color-text, #1f2933);
+}
+
+/* --- Workforce summary grid --- */
+
+.ei-workforce-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 1rem;
+}
+
+.ei-workforce-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.ei-workforce-stat__label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--command-color-muted, #5f6b7a);
+}
+
+.ei-workforce-stat__value {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--command-color-text, #1f2933);
+}
+
+.ei-num--positive {
+  color: var(--command-color-positive-text, #1f7a45);
+}
+
+.ei-num--negative {
+  color: var(--command-color-danger-text, #8a2c2c);
+}
+
 /* --- Responsive — narrower viewports get tighter card padding and a single-column card grid --- */
 
 @media (max-width: 40rem) {

@@ -99,6 +99,15 @@
   color: var(--command-color-muted, #5f6b7a);
 }
 
+.rg-card__header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+
 /* --- Status census — a labelled row + proportional fill, mirrors `ti-bar-list` --- */
 
 .rg-bar-list {

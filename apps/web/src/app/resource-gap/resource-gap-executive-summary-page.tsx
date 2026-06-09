@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import {
-  AnalyticsSection,
-  BarComparisonChart,
+  DataTable,
+  DataTableColumn,
   DonutChart,
   EmptyState,
   ErrorState,
@@ -11,31 +11,11 @@ import {
   toneForResourceGapStatus,
 } from '@pwip/command-components';
 import { ExportActions, downloadCsv } from '../layout/export-actions';
-import { RESOURCE_GAP_STATUSES, ResourceGapStatus, useResourceGap } from './resource-gap-context';
+import { RESOURCE_GAP_STATUSES, ResourceGapStatus, PoolResourceGap, useResourceGap } from './resource-gap-context';
+import { useOrganizationQuery } from '../organization-query/organization-query-context';
 import { useQueryResource } from '../organization-query/use-query-resource';
+import { aggregateToSbgRows, aggregateToZicRows, HierarchyRow } from './resource-gap-hierarchy';
 import './resource-gap-page.css';
-
-/**
- * ResourceGapExecutiveSummaryPage — `/resource-gap`
- * =============================================================================
- * Primary landing page for the Resource Gap module. Provides an
- * organization-wide workforce position overview:
- *
- *  KPI Row (6 cards):
- *    - Total Employees (supply.available + demand.required — all active headcount)
- *    - Allocated Employees (demand.requiredEmployees — currently on projects)
- *    - Available Employees (supply.availableEmployees — not on projects)
- *    - Surplus Pools (statusCounts.SURPLUS)
- *    - Deficit Pools (statusCounts.SHORTAGE + statusCounts.CRITICAL_SHORTAGE)
- *    - Critical Pools (statusCounts.CRITICAL_SHORTAGE)
- *
- *  Visuals:
- *    - Surplus vs Deficit bar chart (pool counts by status)
- *    - Pool distribution donut (all four status bands)
- *    - Top surplus pools table (from pools data, filtered to SURPLUS, top 5)
- *    - Top deficit pools table (from pools data, filtered to SHORTAGE/CRITICAL, top 5)
- * =============================================================================
- */
 
 const STATUS_LABELS: Record<ResourceGapStatus, string> = {
   CRITICAL_SHORTAGE: 'Critical Shortage',
@@ -51,57 +31,170 @@ const STATUS_COLORS: Record<ResourceGapStatus, string> = {
   SURPLUS: '#3b82f6',
 };
 
-function formatGap(value: number): string {
-  if (value > 0) return `+${value.toLocaleString()} surplus`;
-  if (value < 0) return `${Math.abs(value).toLocaleString()} shortfall`;
-  return 'balanced';
+function fmtGap(value: number): string {
+  if (value > 0) return `+${value.toLocaleString()}`;
+  if (value < 0) return value.toLocaleString();
+  return '0';
 }
+
+function fmtPct(value: number): string {
+  return `${Math.round(value)}%`;
+}
+
+const HIERARCHY_COLUMNS: DataTableColumn<HierarchyRow>[] = [
+  {
+    key: 'name',
+    header: 'Name',
+    render: (row) => (
+      <div>
+        <div>{row.name}</div>
+        <div className="rg-cell-meta">{row.code}</div>
+      </div>
+    ),
+    sortAccessor: (row) => row.name,
+  },
+  {
+    key: 'pools',
+    header: 'Pools',
+    render: (row) => row.poolCount.toLocaleString(),
+    sortAccessor: (row) => row.poolCount,
+    align: 'right',
+  },
+  {
+    key: 'available',
+    header: 'Available',
+    render: (row) => row.availableEmployees.toLocaleString(),
+    sortAccessor: (row) => row.availableEmployees,
+    align: 'right',
+  },
+  {
+    key: 'required',
+    header: 'Required',
+    render: (row) => row.requiredEmployees.toLocaleString(),
+    sortAccessor: (row) => row.requiredEmployees,
+    align: 'right',
+  },
+  {
+    key: 'gap',
+    header: 'Headcount Gap',
+    render: (row) => (
+      <span className={row.headcountGap > 0 ? 'rg-num--positive' : row.headcountGap < 0 ? 'rg-num--negative' : ''}>
+        {fmtGap(row.headcountGap)}
+      </span>
+    ),
+    sortAccessor: (row) => row.headcountGap,
+    align: 'right',
+  },
+  {
+    key: 'utilization',
+    header: 'Utilization %',
+    render: (row) => fmtPct(row.utilizationPercent),
+    sortAccessor: (row) => row.utilizationPercent,
+    align: 'right',
+  },
+  {
+    key: 'status',
+    header: 'Status',
+    render: (row) => (
+      <StatusBadge label={STATUS_LABELS[row.status]} tone={toneForResourceGapStatus(row.status)} />
+    ),
+    sortAccessor: (row) => row.status,
+  },
+];
+
+const POOL_COLUMNS: DataTableColumn<PoolResourceGap>[] = [
+  {
+    key: 'name',
+    header: 'Pool',
+    render: (row) => (
+      <div>
+        <div>{row.poolName}</div>
+        <div className="rg-cell-meta">{row.poolCode}</div>
+      </div>
+    ),
+    sortAccessor: (row) => row.poolName,
+  },
+  {
+    key: 'zic',
+    header: 'ZIC',
+    render: (row) => (row.isSharedPool ? 'Shared' : row.zic?.name ?? '—'),
+    sortAccessor: (row) => (row.isSharedPool ? 'Shared' : row.zic?.name ?? ''),
+  },
+  {
+    key: 'available',
+    header: 'Available',
+    render: (row) => row.supply.availableEmployees.toLocaleString(),
+    sortAccessor: (row) => row.supply.availableEmployees,
+    align: 'right',
+  },
+  {
+    key: 'required',
+    header: 'Required',
+    render: (row) => row.demand.requiredEmployees.toLocaleString(),
+    sortAccessor: (row) => row.demand.requiredEmployees,
+    align: 'right',
+  },
+  {
+    key: 'gap',
+    header: 'Headcount Gap',
+    render: (row) => (
+      <span className={row.gap.headcountGap > 0 ? 'rg-num--positive' : row.gap.headcountGap < 0 ? 'rg-num--negative' : ''}>
+        {fmtGap(row.gap.headcountGap)}
+      </span>
+    ),
+    sortAccessor: (row) => row.gap.headcountGap,
+    align: 'right',
+  },
+  {
+    key: 'status',
+    header: 'Status',
+    render: (row) => (
+      <StatusBadge label={STATUS_LABELS[row.status]} tone={toneForResourceGapStatus(row.status)} />
+    ),
+    sortAccessor: (row) => row.status,
+  },
+];
 
 export function ResourceGapExecutiveSummaryPage() {
   const { fetchResourceGapSummary, fetchResourceGapPools } = useResourceGap();
+  const { fetchOrganizationTree } = useOrganizationQuery();
 
-  const summaryResult = useQueryResource(
-    fetchResourceGapSummary,
-    'Unable to load the resource gap summary right now.',
-  );
-  const poolsResult = useQueryResource(
-    fetchResourceGapPools,
-    'Unable to load pool data right now.',
-  );
+  const summaryResult = useQueryResource(fetchResourceGapSummary, 'Unable to load the resource gap summary right now.');
+  const poolsResult = useQueryResource(fetchResourceGapPools, 'Unable to load pool data right now.');
+  const treeResult = useQueryResource(fetchOrganizationTree, 'Unable to load organization structure right now.');
 
   const summary = summaryResult.data;
   const pools = useMemo(() => poolsResult.data?.pools ?? [], [poolsResult.data]);
+  const orgTree = treeResult.data;
 
-  const isLoading = summaryResult.isLoading || poolsResult.isLoading;
-  const error = summaryResult.error ?? poolsResult.error;
+  const isLoading = summaryResult.isLoading || poolsResult.isLoading || treeResult.isLoading;
+  const error = summaryResult.error ?? poolsResult.error ?? treeResult.error;
 
-  /* ---- Derived values ---- */
-  const totalEmployees = useMemo(() => {
-    if (!summary) return 0;
-    return summary.organization.supply.availableEmployees + summary.organization.demand.requiredEmployees;
-  }, [summary]);
-
-  const allocatedEmployees = useMemo(() => summary?.organization.demand.requiredEmployees ?? 0, [summary]);
-  const availableEmployees = useMemo(() => summary?.organization.supply.availableEmployees ?? 0, [summary]);
-
-  const surplusCount = useMemo(() => summary?.statusCounts.SURPLUS ?? 0, [summary]);
-  const deficitCount = useMemo(
-    () => (summary ? summary.statusCounts.SHORTAGE + summary.statusCounts.CRITICAL_SHORTAGE : 0),
-    [summary],
+  /* ---- Derived KPI values ---- */
+  const availableEngineers = useMemo(() => summary?.organization.supply.availableEmployees ?? 0, [summary]);
+  const requiredEngineers = useMemo(() => summary?.organization.demand.requiredEmployees ?? 0, [summary]);
+  const totalSurplus = useMemo(
+    () => pools.filter((p) => p.status === 'SURPLUS').reduce((s, p) => s + p.gap.headcountGap, 0),
+    [pools],
   );
-  const criticalCount = useMemo(() => summary?.statusCounts.CRITICAL_SHORTAGE ?? 0, [summary]);
+  const totalDeficit = useMemo(
+    () => pools.filter((p) => p.status === 'SHORTAGE' || p.status === 'CRITICAL_SHORTAGE')
+      .reduce((s, p) => s + Math.abs(p.gap.headcountGap), 0),
+    [pools],
+  );
+  const criticalUnits = useMemo(() => summary?.statusCounts.CRITICAL_SHORTAGE ?? 0, [summary]);
 
-  /* ---- Surplus vs Deficit bar chart data ---- */
-  const surplusDeficitChartData = useMemo(() => {
-    if (!summary) return [];
-    return RESOURCE_GAP_STATUSES.map((status) => ({
-      label: STATUS_LABELS[status],
-      primary: summary.statusCounts[status],
-      secondary: 0,
-    }));
-  }, [summary]);
+  /* ---- Hierarchy rows ---- */
+  const sbgRows = useMemo(
+    () => (pools.length > 0 && orgTree ? aggregateToSbgRows(pools, orgTree) : []),
+    [pools, orgTree],
+  );
+  const zicRows = useMemo(
+    () => (pools.length > 0 && orgTree ? aggregateToZicRows(pools, orgTree) : []),
+    [pools, orgTree],
+  );
 
-  /* ---- Pool distribution donut data ---- */
+  /* ---- Pool distribution donut ---- */
   const donutData = useMemo(() => {
     if (!summary) return [];
     return RESOURCE_GAP_STATUSES.filter((s) => summary.statusCounts[s] > 0).map((status) => ({
@@ -111,37 +204,30 @@ export function ResourceGapExecutiveSummaryPage() {
     }));
   }, [summary]);
 
-  /* ---- Top surplus / deficit pools ---- */
-  const surplusPools = useMemo(
-    () =>
-      pools
-        .filter((p) => p.status === 'SURPLUS')
-        .sort((a, b) => b.gap.headcountGap - a.gap.headcountGap)
-        .slice(0, 5),
-    [pools],
-  );
+  /* ---- CSV exports ---- */
+  function handleExportSbgCsv(): void {
+    downloadCsv('sbg-summary.csv', sbgRows.map((r) => ({
+      SBG: r.name, Code: r.code, Pools: r.poolCount,
+      Available: r.availableEmployees, Required: r.requiredEmployees,
+      'Headcount Gap': r.headcountGap, 'Utilization %': Math.round(r.utilizationPercent), Status: r.status,
+    })));
+  }
 
-  const deficitPools = useMemo(
-    () =>
-      pools
-        .filter((p) => p.status === 'SHORTAGE' || p.status === 'CRITICAL_SHORTAGE')
-        .sort((a, b) => a.gap.headcountGap - b.gap.headcountGap)
-        .slice(0, 5),
-    [pools],
-  );
+  function handleExportZicCsv(): void {
+    downloadCsv('zic-summary.csv', zicRows.map((r) => ({
+      ZIC: r.name, Code: r.code, Pools: r.poolCount,
+      Available: r.availableEmployees, Required: r.requiredEmployees,
+      'Headcount Gap': r.headcountGap, 'Utilization %': Math.round(r.utilizationPercent), Status: r.status,
+    })));
+  }
 
-  /* ---- CSV export ---- */
-  function handleExportCsv(): void {
-    if (!summary) return;
-    downloadCsv('resource-gap-executive-summary.csv', [
-      { Metric: 'Total Employees', Value: totalEmployees },
-      { Metric: 'Allocated Employees', Value: allocatedEmployees },
-      { Metric: 'Available Employees', Value: availableEmployees },
-      { Metric: 'Surplus Pools', Value: surplusCount },
-      { Metric: 'Deficit Pools', Value: deficitCount },
-      { Metric: 'Critical Pools', Value: criticalCount },
-      { Metric: 'Organization Status', Value: STATUS_LABELS[summary.organization.status] },
-    ]);
+  function handleExportPoolCsv(): void {
+    downloadCsv('pool-summary.csv', pools.map((p) => ({
+      Pool: p.poolName, Code: p.poolCode,
+      ZIC: p.isSharedPool ? 'Shared' : p.zic?.name ?? '',
+      Available: p.supply.availableEmployees, Required: p.demand.requiredEmployees,
+      'Headcount Gap': p.gap.headcountGap, Status: p.status,
+    })));
   }
 
   return (
@@ -151,11 +237,11 @@ export function ResourceGapExecutiveSummaryPage() {
           <div>
             <h1 className="rg-page__title">Resource Gap — Executive Summary</h1>
             <p className="rg-page__subtitle">
-              Organization-wide workforce position: total headcount, allocation status, and pool-level surplus / deficit
-              distribution at a glance.
+              Hierarchy-level workforce position: available vs. required engineers, surplus / deficit, and utilization at
+              SBG, ZIC, and Pool levels.
             </p>
           </div>
-          <ExportActions label="Resource Gap Summary" onExportCsv={handleExportCsv} />
+          <ExportActions label="Resource Gap Summary" />
         </div>
       </header>
 
@@ -171,135 +257,115 @@ export function ResourceGapExecutiveSummaryPage() {
 
       {!isLoading && !error && summary && summary.totalPools > 0 && (
         <>
-          {/* KPI Row */}
-              <section className="rg-summary-grid rg-summary-grid--6col" aria-label="Workforce position KPIs">
-                <SummaryCard
-                  label="Total Employees"
-                  value={totalEmployees.toLocaleString()}
-                  description="Active headcount across all pools"
-                />
-                <SummaryCard
-                  label="Allocated"
-                  value={allocatedEmployees.toLocaleString()}
-                  description="Currently assigned to projects"
-                />
-                <SummaryCard
-                  label="Available"
-                  value={availableEmployees.toLocaleString()}
-                  description="Not on active project allocations"
-                />
-                <SummaryCard
-                  label="Surplus Pools"
-                  value={surplusCount.toLocaleString()}
-                  description="Pools with more supply than demand"
-                />
-                <SummaryCard
-                  label="Deficit Pools"
-                  value={deficitCount.toLocaleString()}
-                  description="Pools with unmet demand"
-                />
-                <SummaryCard
-                  label="Critical Pools"
-                  value={criticalCount.toLocaleString()}
-                  description="Pools with critical shortage"
-                />
-              </section>
+          {/* KPI Row — 5 spec-aligned cards */}
+          <section className="rg-summary-grid" aria-label="Workforce position KPIs">
+            <SummaryCard
+              label="Available Engineers"
+              value={availableEngineers.toLocaleString()}
+              description="Employees not on active project allocations"
+            />
+            <SummaryCard
+              label="Required Engineers"
+              value={requiredEngineers.toLocaleString()}
+              description="Employees currently demanded by projects"
+            />
+            <SummaryCard
+              label="Total Surplus"
+              value={totalSurplus.toLocaleString()}
+              description="Headcount surplus across surplus pools"
+            />
+            <SummaryCard
+              label="Total Deficit"
+              value={totalDeficit.toLocaleString()}
+              description="Headcount shortfall across deficit pools"
+            />
+            <SummaryCard
+              label="Critical Units"
+              value={criticalUnits.toLocaleString()}
+              description="Pools in critical shortage — immediate attention needed"
+            />
+          </section>
 
-              {/* Visuals row */}
-              <div className="rg-charts-row">
-                <AnalyticsSection
-                  title="Surplus vs Deficit"
-                  description="Pool count by resource gap status — most severe first."
-                >
-                  <BarComparisonChart
-                    data={surplusDeficitChartData}
-                    primaryLabel="Pools"
-                    height={220}
-                  />
-                </AnalyticsSection>
+          {/* Pool distribution donut */}
+          {donutData.length > 0 && (
+            <section className="rg-card" aria-label="Pool distribution">
+              <h2 className="rg-card__title">Pool Distribution</h2>
+              <p className="rg-card__note">Share of all {summary.totalPools} pools by resource gap status.</p>
+              <DonutChart data={donutData} height={220} label={`${summary.totalPools} pools`} />
+            </section>
+          )}
 
-                <AnalyticsSection
-                  title="Pool Distribution"
-                  description="Share of pools in each resource gap band."
-                >
-                  <DonutChart
-                    data={donutData}
-                    height={220}
-                    label={`${summary.totalPools} pools`}
-                  />
-                </AnalyticsSection>
+          {/* SBG Summary */}
+          {sbgRows.length > 0 && (
+            <section className="rg-card" aria-label="SBG summary">
+              <div className="rg-card__header-row">
+                <div>
+                  <h2 className="rg-card__title">SBG Summary</h2>
+                  <p className="rg-card__note">Workforce position aggregated by Strategic Business Group.</p>
+                </div>
+                <ExportActions label="SBG Summary" onExportCsv={handleExportSbgCsv} />
               </div>
+              <DataTable
+                columns={HIERARCHY_COLUMNS}
+                rows={sbgRows}
+                getRowKey={(row) => row.id}
+                initialSortKey="gap"
+                initialSortDirection="asc"
+                filterPlaceholder="Filter by SBG name or code…"
+                filterAccessor={(row) => `${row.name} ${row.code}`}
+                emptyTitle="No SBG data"
+                emptyDescription="No SBGs with active pools found."
+              />
+            </section>
+          )}
 
-              {/* Top surplus and deficit pools */}
-              {surplusPools.length > 0 && (
-                <section className="rg-card" aria-label="Top surplus pools">
-                  <h2 className="rg-card__title">Top Surplus Pools</h2>
-                  <p className="rg-card__note">Pools with the largest employee surplus (available exceeds required).</p>
-                  <table className="rg-mini-table">
-                    <thead>
-                      <tr>
-                        <th>Pool</th>
-                        <th>Code</th>
-                        <th className="rg-mini-table__num">Available</th>
-                        <th className="rg-mini-table__num">Required</th>
-                        <th className="rg-mini-table__num">Gap</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {surplusPools.map((p) => (
-                        <tr key={p.poolId}>
-                          <td>{p.poolName}</td>
-                          <td className="rg-mini-table__code">{p.poolCode}</td>
-                          <td className="rg-mini-table__num">{p.supply.availableEmployees.toLocaleString()}</td>
-                          <td className="rg-mini-table__num">{p.demand.requiredEmployees.toLocaleString()}</td>
-                          <td className="rg-mini-table__num rg-mini-table__num--positive">
-                            {formatGap(p.gap.headcountGap)}
-                          </td>
-                          <td>
-                            <StatusBadge label={STATUS_LABELS[p.status]} tone={toneForResourceGapStatus(p.status)} />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </section>
-              )}
+          {/* ZIC Summary */}
+          {zicRows.length > 0 && (
+            <section className="rg-card" aria-label="ZIC summary">
+              <div className="rg-card__header-row">
+                <div>
+                  <h2 className="rg-card__title">ZIC Summary</h2>
+                  <p className="rg-card__note">Workforce position aggregated by Zone of Internal Control.</p>
+                </div>
+                <ExportActions label="ZIC Summary" onExportCsv={handleExportZicCsv} />
+              </div>
+              <DataTable
+                columns={HIERARCHY_COLUMNS}
+                rows={zicRows}
+                getRowKey={(row) => row.id}
+                initialSortKey="gap"
+                initialSortDirection="asc"
+                filterPlaceholder="Filter by ZIC name or code…"
+                filterAccessor={(row) => `${row.name} ${row.code}`}
+                emptyTitle="No ZIC data"
+                emptyDescription="No ZICs with active pools found."
+              />
+            </section>
+          )}
 
-              {deficitPools.length > 0 && (
-                <section className="rg-card" aria-label="Top deficit pools">
-                  <h2 className="rg-card__title">Top Deficit Pools</h2>
-                  <p className="rg-card__note">Pools with the largest shortfall (required exceeds available).</p>
-                  <table className="rg-mini-table">
-                    <thead>
-                      <tr>
-                        <th>Pool</th>
-                        <th>Code</th>
-                        <th className="rg-mini-table__num">Available</th>
-                        <th className="rg-mini-table__num">Required</th>
-                        <th className="rg-mini-table__num">Gap</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {deficitPools.map((p) => (
-                        <tr key={p.poolId}>
-                          <td>{p.poolName}</td>
-                          <td className="rg-mini-table__code">{p.poolCode}</td>
-                          <td className="rg-mini-table__num">{p.supply.availableEmployees.toLocaleString()}</td>
-                          <td className="rg-mini-table__num">{p.demand.requiredEmployees.toLocaleString()}</td>
-                          <td className="rg-mini-table__num rg-mini-table__num--negative">
-                            {formatGap(p.gap.headcountGap)}
-                          </td>
-                          <td>
-                            <StatusBadge label={STATUS_LABELS[p.status]} tone={toneForResourceGapStatus(p.status)} />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </section>
-              )}
+          {/* Pool Summary (SIC level) */}
+          {pools.length > 0 && (
+            <section className="rg-card" aria-label="Pool summary">
+              <div className="rg-card__header-row">
+                <div>
+                  <h2 className="rg-card__title">Pool Summary</h2>
+                  <p className="rg-card__note">All {pools.length} employee pools with individual gap status.</p>
+                </div>
+                <ExportActions label="Pool Summary" onExportCsv={handleExportPoolCsv} />
+              </div>
+              <DataTable
+                columns={POOL_COLUMNS}
+                rows={pools}
+                getRowKey={(row) => row.poolId}
+                initialSortKey="gap"
+                initialSortDirection="asc"
+                filterPlaceholder="Filter by pool name, code, or ZIC…"
+                filterAccessor={(row) => `${row.poolName} ${row.poolCode} ${row.zic?.name ?? ''}`}
+                emptyTitle="No pools"
+                emptyDescription="No pools found."
+              />
+            </section>
+          )}
         </>
       )}
     </div>

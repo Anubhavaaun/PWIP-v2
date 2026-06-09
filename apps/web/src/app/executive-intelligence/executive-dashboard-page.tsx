@@ -1,220 +1,219 @@
 import { useMemo } from 'react';
-import { AnalyticsSection, EmptyState, ErrorState, HealthGauge, HealthGaugeLevel, LoadingState, StatusBadge, SummaryCard } from '@pwip/command-components';
+import { EmptyState, ErrorState, LoadingState, StatusBadge, SummaryCard, toneForResourceGapStatus } from '@pwip/command-components';
 import { ExportActions } from '../layout/export-actions';
-import { ExecutiveSummary, ResourceGapStatus, useExecutiveIntelligence } from './executive-intelligence-context';
+import { ResourceGapStatus, useResourceGap } from '../resource-gap/resource-gap-context';
+import { useOrganizationQuery } from '../organization-query/organization-query-context';
 import { useQueryResource } from '../organization-query/use-query-resource';
 import './executive-intelligence-page.css';
 
-/**
- * ExecutiveDashboardPage — `/executive-intelligence`
- * =============================================================================
- * Renders `GET /executive-intelligence/summary` — the spec's front-door read
- * for this whole phase: one organization-wide headline figure set per
- * composed domain (Organization, Transfers, Resource Gap, Planning), side by
- * side — as the Executive Intelligence analogue of `ResourcePlanning
- * DashboardPage`'s "headline `<SummaryCard>` row, then a navigation grid into
- * the deeper views" shape, and the entry point `<SidebarNav>` links to for
- * the whole "Executive Intelligence" section.
- *
- * Two sections, mirroring every other domain dashboard's own two-section
- * layout:
- *   1. A `<SummaryCard>` row — one card per composed domain, each showing
- *      that domain's own headline figures exactly as `ExecutiveSummary`
- *      carried them through (no re-derivation; see the context's header for
- *      the "every figure here is already a plain number/string/null on the
- *      wire" framing this restates one layer further out).
- *   2. A navigation grid into the three deeper views this phase also exposes
- *      — Cross-Domain Alerts, Organization Health, Planning Outlook — the
- *      SAME "front door card, then click through for depth" relationship
- *      `ResourcePlanningDashboardPage`'s own nav grid documents.
- *
- * Every figure rendered here is exactly what `ExecutiveIntelligenceService.
- * getSummary` composed from its four sibling services' own already-computed
- * summaries — nothing is re-derived client-side (the same "render what the
- * service computed; do not recompute it" posture every intelligence page in
- * this codebase documents, restated here for a layer that is itself a
- * composition over compositions).
- * =============================================================================
- */
-
-const RESOURCE_GAP_STATUS_LABELS: Record<ResourceGapStatus, string> = {
+const RG_STATUS_LABELS: Record<ResourceGapStatus, string> = {
   CRITICAL_SHORTAGE: 'Critical Shortage',
   SHORTAGE: 'Shortage',
   BALANCED: 'Balanced',
   SURPLUS: 'Surplus',
 };
 
-function formatPercent(value: number): string {
-  return `${(Math.round(value * 10) / 10).toLocaleString()}%`;
-}
+const PROJECT_STATUS_ORDER = ['ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED'] as const;
+type ProjectStatusKey = (typeof PROJECT_STATUS_ORDER)[number];
 
-function formatApprovalRate(value: number | null): string {
-  if (value === null) {
-    return 'No decided requests yet';
-  }
-  return `${(Math.round(value * 1000) / 10).toLocaleString()}% approved`;
-}
+const PROJECT_STATUS_LABELS: Record<ProjectStatusKey, string> = {
+  ACTIVE: 'Active',
+  ON_HOLD: 'On Hold',
+  COMPLETED: 'Completed',
+  CANCELLED: 'Cancelled',
+};
 
-/**
- * Phase 6.0 "Analytics Visualization Layer" — restates `toneForResourceGap
- * Status`'s own documented four-tier severity gradient (`positive → info →
- * warning → danger`, "BALANCED [...] nothing to act on" through "the most
- * severe gap this engine can classify; a reviewer should look here first") in
- * the closed `HealthGaugeLevel` register the "organization health dashboard"
- * gauge needs — `BALANCED → healthy`, `SURPLUS → watch` (a real signal worth
- * noting, the SAME "worth knowing, not a problem" reading `info` gives it),
- * `SHORTAGE → risk`, `CRITICAL_SHORTAGE → critical`. A direct one-to-one
- * relabelling of an already-computed, closed-vocabulary verdict — no new
- * threshold is invented, exactly the same judgment `healthGaugeLevelFor
- * ScheduleStress` documents for its own `<HealthGauge>` on Project Intelligence.
- */
-function healthGaugeLevelForResourceGapStatus(status: ResourceGapStatus): HealthGaugeLevel {
-  if (status === 'BALANCED') return 'healthy';
-  if (status === 'SURPLUS') return 'watch';
-  if (status === 'SHORTAGE') return 'risk';
-  return 'critical';
-}
+const PROJECT_STATUS_TONES: Record<ProjectStatusKey, 'positive' | 'warning' | 'info' | 'danger'> = {
+  ACTIVE: 'positive',
+  ON_HOLD: 'warning',
+  COMPLETED: 'info',
+  CANCELLED: 'danger',
+};
 
-function formatApprovalTime(value: number | null): string {
-  if (value === null) {
-    return 'No approved requests yet';
-  }
-  const rounded = Math.round(value * 10) / 10;
-  return `${rounded.toLocaleString()} ${rounded === 1 ? 'day' : 'days'} average to approve`;
-}
-
-interface SummaryCardSpec {
-  label: string;
-  value: string;
-  description?: string;
-}
-
-function buildSummaryCards(summary: ExecutiveSummary): SummaryCardSpec[] {
-  const { organization, transfers, resourceGap, planning } = summary;
-  return [
-    {
-      label: 'Organization',
-      value: `${organization.totalEmployees.toLocaleString()} employees · ${organization.totalPools.toLocaleString()} pools`,
-      description: `${formatPercent(organization.utilizationPercent)} average utilization`,
-    },
-    {
-      label: 'Transfers',
-      value: `${transfers.activeRequests.toLocaleString()} active of ${transfers.totalRequests.toLocaleString()} total`,
-      description: `${formatApprovalRate(transfers.approvalRate)} · ${formatApprovalTime(transfers.averageApprovalTimeDays)}`,
-    },
-    {
-      label: 'Resource Gap',
-      value: RESOURCE_GAP_STATUS_LABELS[resourceGap.organizationStatus],
-      description: `${resourceGap.statusCounts.CRITICAL_SHORTAGE.toLocaleString()} pool(s) in critical shortage`,
-    },
-    {
-      label: 'Planning',
-      value: `${planning.totalBalancingOpportunities.toLocaleString()} balancing ${planning.totalBalancingOpportunities === 1 ? 'opportunity' : 'opportunities'}`,
-      description: `${planning.totalCriticalPools.toLocaleString()} critical · ${planning.totalPlanningFocusShortages.toLocaleString()} planning-focus shortage(s)`,
-    },
-  ];
-}
+const RG_STATUSES: ResourceGapStatus[] = ['CRITICAL_SHORTAGE', 'SHORTAGE', 'BALANCED', 'SURPLUS'];
 
 export function ExecutiveDashboardPage() {
-  const { fetchExecutiveSummary } = useExecutiveIntelligence();
-  const { data, isLoading, error } = useQueryResource(fetchExecutiveSummary, 'Unable to load the executive summary right now.');
+  const { fetchResourceGapSummary } = useResourceGap();
+  const { fetchProjectStaffing } = useOrganizationQuery();
 
-  const summaryCards = useMemo(() => (data ? buildSummaryCards(data) : []), [data]);
+  const rgResult = useQueryResource(fetchResourceGapSummary, 'Unable to load resource gap summary right now.');
+  const projectsResult = useQueryResource(fetchProjectStaffing, 'Unable to load project data right now.');
 
-  /**
-   * Phase 6.0 "Analytics Visualization Layer" — "Organization health
-   * dashboard" the spec names verbatim, read through the SAME organization-
-   * wide verdict the "Resource Gap" `<SummaryCard>` above already headlines
-   * (`RESOURCE_GAP_STATUS_LABELS[resourceGap.organizationStatus]` — restated
-   * here, not recomputed). `<HealthGauge>` deliberately receives no `score`
-   * prop — `organizationStatus` is a closed four-value classification, not a
-   * 0-100 reading (the SAME "rest at the level's segment midpoint; let the
-   * level and description carry the read" choice `ProjectIntelligencePage`'s
-   * Schedule Stress gauge documents for its own unbounded-score domain verdict
-   * a layer over).
-   */
-  const organizationHealthLevel = useMemo<HealthGaugeLevel | null>(
-    () => (data ? healthGaugeLevelForResourceGapStatus(data.resourceGap.organizationStatus) : null),
-    [data],
+  const rg = rgResult.data;
+  const projects = useMemo(() => projectsResult.data ?? [], [projectsResult.data]);
+
+  const isLoading = rgResult.isLoading || projectsResult.isLoading;
+  const error = rgResult.error ?? projectsResult.error;
+
+  /* ---- Derived values ---- */
+  const totalProjects = projects.length;
+  const totalEngineers = useMemo(
+    () => (rg ? rg.organization.supply.availableEmployees + rg.organization.demand.requiredEmployees : 0),
+    [rg],
   );
+  const availableEngineers = rg?.organization.supply.availableEmployees ?? 0;
+  const requiredEngineers = rg?.organization.demand.requiredEmployees ?? 0;
+  const surplusPools = rg?.statusCounts.SURPLUS ?? 0;
+  const deficitPools = useMemo(
+    () => (rg ? rg.statusCounts.SHORTAGE + rg.statusCounts.CRITICAL_SHORTAGE : 0),
+    [rg],
+  );
+  const criticalProjects = useMemo(
+    () => projects.filter((p) => p.status === 'ON_HOLD').length,
+    [projects],
+  );
+  const criticalUnits = rg?.statusCounts.CRITICAL_SHORTAGE ?? 0;
+
+  /* ---- Project counts by status ---- */
+  const projectCountByStatus = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const p of projects) {
+      counts[p.status] = (counts[p.status] ?? 0) + 1;
+    }
+    return counts;
+  }, [projects]);
+
+  const isEmpty = !isLoading && !error && totalProjects === 0 && (rg?.totalPools ?? 0) === 0;
 
   return (
     <div className="ei-page">
       <header className="ei-page__header">
         <div className="ei-page__header-row">
           <div>
-            <h1 className="ei-page__title">Executive Intelligence</h1>
+            <h1 className="ei-page__title">Executive Dashboard</h1>
             <p className="ei-page__subtitle">
-              Organization-wide command center — workforce health, resource position, and critical alerts at a glance.
+              Leadership summary — workforce position, project pipeline, and critical gaps at a glance.
             </p>
           </div>
           <ExportActions label="Executive Dashboard" />
         </div>
       </header>
 
-      {isLoading && <LoadingState label="Loading executive summary…" />}
+      {isLoading && <LoadingState label="Loading executive dashboard…" />}
       {!isLoading && error && <ErrorState message={error} />}
+      {isEmpty && (
+        <EmptyState
+          title="No data available"
+          description="Once projects, employees, and allocations exist, this dashboard will summarize the organization's executive position."
+        />
+      )}
 
-      {!isLoading && !error && data && (
+      {!isLoading && !error && !isEmpty && (
         <>
-          {data.organization.totalPools === 0 ? (
-            <EmptyState
-              title="No employee pools to analyze"
-              description="Once employee pools, allocations, and transfer requests exist, this dashboard will summarize the organization's executive position."
+          {/* --- 8 KPI Cards --- */}
+          <section className="ei-kpi-grid" aria-label="Key performance indicators">
+            <SummaryCard
+              label="Total Projects"
+              value={totalProjects.toLocaleString()}
+              description="All projects in the organization"
             />
-          ) : (
-            <section className="ei-summary-grid" aria-label="Executive summary">
-              {summaryCards.map((card) => (
-                <SummaryCard key={card.label} label={card.label} value={card.value} description={card.description} />
-              ))}
+            <SummaryCard
+              label="Total Engineers"
+              value={totalEngineers.toLocaleString()}
+              description="Active headcount across all pools"
+            />
+            <SummaryCard
+              label="Available Engineers"
+              value={availableEngineers.toLocaleString()}
+              description="Not on active project allocations"
+            />
+            <SummaryCard
+              label="Required Engineers"
+              value={requiredEngineers.toLocaleString()}
+              description="Currently demanded by active projects"
+            />
+            <SummaryCard
+              label="Surplus Pools"
+              value={surplusPools.toLocaleString()}
+              description="Pools with supply exceeding demand"
+            />
+            <SummaryCard
+              label="Deficit Pools"
+              value={deficitPools.toLocaleString()}
+              description="Pools with unmet project demand"
+            />
+            <SummaryCard
+              label="Critical Projects"
+              value={criticalProjects.toLocaleString()}
+              description="Projects currently on hold — needs attention"
+            />
+            <SummaryCard
+              label="Critical Units"
+              value={criticalUnits.toLocaleString()}
+              description="Pools in critical shortage — immediate action needed"
+            />
+          </section>
+
+          {/* --- Resource Gap Overview --- */}
+          {rg && (
+            <section className="ei-card" aria-label="Resource gap overview">
+              <h2 className="ei-card__title">Resource Gap Overview</h2>
+              <p className="ei-card__note">
+                Organization status:{' '}
+                <strong>{RG_STATUS_LABELS[rg.organization.status]}</strong> — pool distribution across all resource gap
+                bands.
+              </p>
+              <div className="ei-status-bands">
+                {RG_STATUSES.map((status) => {
+                  const count = rg.statusCounts[status];
+                  return (
+                    <div key={status} className="ei-status-band">
+                      <StatusBadge label={RG_STATUS_LABELS[status]} tone={toneForResourceGapStatus(status)} />
+                      <span className="ei-status-band__count">{count.toLocaleString()} {count === 1 ? 'pool' : 'pools'}</span>
+                    </div>
+                  );
+                })}
+              </div>
             </section>
           )}
 
-          {organizationHealthLevel && (
-            <>
-              {/* --- Workforce Health Score --- */}
-              <AnalyticsSection
-                title="Workforce Health Score"
-                description="Organization-wide resource-gap verdict — from healthy (balanced or surplus) through critical (most severe gap classification)."
-              >
-                <HealthGauge
-                  level={organizationHealthLevel}
-                  label={RESOURCE_GAP_STATUS_LABELS[data.resourceGap.organizationStatus]}
-                  description={`Organization status: ${RESOURCE_GAP_STATUS_LABELS[data.resourceGap.organizationStatus]} — ${data.resourceGap.statusCounts.CRITICAL_SHORTAGE.toLocaleString()} pool(s) in critical shortage.`}
-                />
-              </AnalyticsSection>
-            </>
+          {/* --- Project Status Overview --- */}
+          {totalProjects > 0 && (
+            <section className="ei-card" aria-label="Project status overview">
+              <h2 className="ei-card__title">Project Status Overview</h2>
+              <p className="ei-card__note">Distribution of {totalProjects} projects across lifecycle statuses.</p>
+              <div className="ei-status-bands">
+                {PROJECT_STATUS_ORDER.map((status) => {
+                  const count = projectCountByStatus[status] ?? 0;
+                  if (count === 0) return null;
+                  return (
+                    <div key={status} className="ei-status-band">
+                      <StatusBadge label={PROJECT_STATUS_LABELS[status]} tone={PROJECT_STATUS_TONES[status]} />
+                      <span className="ei-status-band__count">{count.toLocaleString()} {count === 1 ? 'project' : 'projects'}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
           )}
 
-          {/* --- Critical Alerts --- */}
-          {(data.resourceGap.statusCounts.CRITICAL_SHORTAGE > 0 || data.transfers.activeRequests > 0) && (
-            <section className="ei-card" aria-label="Critical alerts">
-              <h2 className="ei-card__title">Critical Alerts</h2>
-              <div className="ei-alerts-list">
-                {data.resourceGap.statusCounts.CRITICAL_SHORTAGE > 0 && (
-                  <div className="ei-alert ei-alert--critical">
-                    <StatusBadge label="Critical" tone="danger" />
-                    <span>
-                      {data.resourceGap.statusCounts.CRITICAL_SHORTAGE.toLocaleString()} pool(s) in critical shortage — review Resource Gap for immediate action.
-                    </span>
-                  </div>
-                )}
-                {data.resourceGap.statusCounts.SHORTAGE > 0 && (
-                  <div className="ei-alert ei-alert--warning">
-                    <StatusBadge label="Warning" tone="warning" />
-                    <span>
-                      {data.resourceGap.statusCounts.SHORTAGE.toLocaleString()} pool(s) in shortage — monitor closely.
-                    </span>
-                  </div>
-                )}
-                {data.transfers.activeRequests > 0 && (
-                  <div className="ei-alert ei-alert--info">
-                    <StatusBadge label="Info" tone="info" />
-                    <span>
-                      {data.transfers.activeRequests.toLocaleString()} active transfer request(s) pending resolution.
-                    </span>
-                  </div>
-                )}
+          {/* --- Workforce Summary --- */}
+          {rg && (
+            <section className="ei-card" aria-label="Workforce summary">
+              <h2 className="ei-card__title">Workforce Summary</h2>
+              <div className="ei-workforce-grid">
+                <div className="ei-workforce-stat">
+                  <span className="ei-workforce-stat__label">Total Pools</span>
+                  <span className="ei-workforce-stat__value">{rg.totalPools.toLocaleString()}</span>
+                </div>
+                <div className="ei-workforce-stat">
+                  <span className="ei-workforce-stat__label">Available Capacity</span>
+                  <span className="ei-workforce-stat__value">{availableEngineers.toLocaleString()}</span>
+                </div>
+                <div className="ei-workforce-stat">
+                  <span className="ei-workforce-stat__label">Allocated Demand</span>
+                  <span className="ei-workforce-stat__value">{requiredEngineers.toLocaleString()}</span>
+                </div>
+                <div className="ei-workforce-stat">
+                  <span className="ei-workforce-stat__label">Net Position</span>
+                  <span className={`ei-workforce-stat__value ${rg.organization.gap.headcountGap > 0 ? 'ei-num--positive' : rg.organization.gap.headcountGap < 0 ? 'ei-num--negative' : ''}`}>
+                    {rg.organization.gap.headcountGap > 0
+                      ? `+${rg.organization.gap.headcountGap.toLocaleString()} surplus`
+                      : rg.organization.gap.headcountGap < 0
+                        ? `${Math.abs(rg.organization.gap.headcountGap).toLocaleString()} shortfall`
+                        : 'Balanced'}
+                  </span>
+                </div>
               </div>
             </section>
           )}
