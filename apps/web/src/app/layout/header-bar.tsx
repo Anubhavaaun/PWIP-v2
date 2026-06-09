@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/auth-context';
+import { GlobalSearchBar } from './global-search-bar';
 import './header-bar.css';
 
 /**
@@ -89,6 +90,8 @@ export function HeaderBar({ onToggleNav }: HeaderBarProps) {
       </button>
 
       <span className="header-bar__title">PWIP — Pool Workforce Intelligence Platform</span>
+
+      <GlobalSearchBar />
 
       <div className="header-bar__profile" ref={menuRef}>
         <button
