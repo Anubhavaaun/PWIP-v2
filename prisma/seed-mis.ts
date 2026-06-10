@@ -38,6 +38,12 @@ const MIS_PATH = path.resolve(
 );
 const SHEET_NAME = 'RBG SBG';
 
+/** Extract all Zxxx / Zxxxxx codes from a freeform string. */
+function extractZcodes(text: string): string[] {
+  const found = text.match(/Z\d{4,5}/gi) ?? [];
+  return [...new Set(found.map(z => z.toUpperCase()))];
+}
+
 /** MIS emp codes are integers; prefix to ensure no collision with existing 'EMP-*' codes. */
 const EMP_PREFIX = 'MIS-';
 
@@ -122,16 +128,22 @@ function toCode(raw: string): string {
 
 interface MisEmployee {
   section: string;
-  empCode: string;
+  empCode: string;       // empty string = project-only row
   name: string;
   desig: string;
-  zcode: string;
+  zcode: string;         // primary zcode on this row (may be empty)
   projName: string;
   projCostCr: number | null;
   balWlCr: number | null;
   addlResp: string;
   ziName: string;
   disc: string;
+  addlZcodes: string[];  // extra zcodes parsed from name + addlResp columns
+  isProjectOnly: boolean;
+}
+
+function isSectionHeader(val: string): boolean {
+  return /RBG|SBG|NSL|HSCL/i.test(val);
 }
 
 function parseMisWorkbook(filePath: string): MisEmployee[] {
@@ -139,39 +151,92 @@ function parseMisWorkbook(filePath: string): MisEmployee[] {
   const ws = wb.Sheets[SHEET_NAME];
   if (!ws) throw new Error(`Sheet "${SHEET_NAME}" not found in workbook`);
 
-  // XLSX.utils.sheet_to_json with header:1 gives raw rows as arrays
   const raw = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: null });
   const rows: MisEmployee[] = [];
 
-  for (let i = 2; i < raw.length; i++) {
+  // Carry-forward state
+  let currentSection = '';
+  let currentZiName  = '';
+
+  for (let i = 0; i < raw.length; i++) {
     const row = raw[i] as (unknown[] | null);
     if (!row) continue;
 
-    const empCode = row[1]; // col B (index 1)
-    const empName = row[2]; // col C
-    const desig   = row[3]; // col D
-    const section  = clean(row[13]); // col N (index 13)
+    // ── Update section carry-forward from col N (index 13) ──────────────────
+    const secVal = clean(row[13]);
+    if (secVal && isSectionHeader(secVal)) currentSection = secVal;
 
-    if (!empCode || typeof empCode !== 'number' || !empName || !desig || !section) continue;
-    const desigStr = clean(desig);
-    if (!desigStr) continue;
+    if (!currentSection) continue;
 
-    const rawCost = row[7];  // col H
-    const rawBal  = row[8];  // col I
+    const rawEmpCode = row[1];  // col B
+    const empName    = row[2];  // col C
+    const desig      = row[3];  // col D
+    const rawZcode   = clean(row[5]); // col F
+    const projName   = clean(row[6]); // col G
+    const rawCost    = row[7];  // col H
+    const rawBal     = row[8];  // col I
+    const addlResp   = clean(row[9]);  // col J
+    const ziName     = clean(row[10]); // col K
+    const disc       = clean(row[12]); // col M
 
-    rows.push({
-      section,
-      empCode: String(Math.round(empCode as number)),
-      name:    clean(empName),
-      desig:   desigStr,
-      zcode:   clean(row[5]),  // col F
-      projName: clean(row[6]), // col G
-      projCostCr: typeof rawCost === 'number' && rawCost > 0 ? rawCost : null,
-      balWlCr:   typeof rawBal  === 'number' && rawBal  > 0 ? rawBal  : null,
-      addlResp:  clean(row[9]),  // col J
-      ziName:    clean(row[10]), // col K
-      disc:      clean(row[12]), // col M
-    });
+    // Update ZI carry-forward whenever we see one
+    if (ziName) currentZiName = ziName;
+
+    const isEmpRow = typeof rawEmpCode === 'number' && rawEmpCode > 0;
+    const zcode    = rawZcode.startsWith('Z') ? rawZcode : '';
+    const isTotalRow = projName.toLowerCase().includes('total');
+
+    // ── Employee row ─────────────────────────────────────────────────────────
+    if (isEmpRow) {
+      const empCode  = String(Math.round(rawEmpCode as number));
+      const nameStr  = clean(empName);
+      const desigStr = clean(desig);
+      if (!nameStr || !desigStr) continue;
+
+      // Extract additional zcodes from name + addlResp (exclude the primary)
+      const nameZcodes  = extractZcodes(nameStr);
+      const addlZcodes_ = extractZcodes(addlResp);
+      const primary     = zcode ? [zcode] : [];
+      const addlZcodes  = [...new Set([...nameZcodes, ...addlZcodes_])].filter(
+        z => !primary.includes(z),
+      );
+
+      rows.push({
+        section: currentSection,
+        empCode,
+        name:    nameStr.replace(/\s+/g, ' ').trim(),
+        desig:   desigStr,
+        zcode,
+        projName,
+        projCostCr: typeof rawCost === 'number' && rawCost > 0 ? rawCost : null,
+        balWlCr:   typeof rawBal  === 'number' && rawBal  > 0 ? rawBal  : null,
+        addlResp,
+        ziName: ziName || currentZiName,
+        disc,
+        addlZcodes,
+        isProjectOnly: false,
+      });
+      continue;
+    }
+
+    // ── Project-only row (no empCode, has zcode + project name) ──────────────
+    if (!isEmpRow && zcode && projName && !isTotalRow) {
+      rows.push({
+        section: currentSection,
+        empCode:   '',   // no employee on this row
+        name:      '',
+        desig:     '',
+        zcode,
+        projName,
+        projCostCr: typeof rawCost === 'number' && rawCost > 0 ? rawCost : null,
+        balWlCr:   typeof rawBal  === 'number' && rawBal  > 0 ? rawBal  : null,
+        addlResp,
+        ziName: ziName || currentZiName,
+        disc,
+        addlZcodes: [],
+        isProjectOnly: true,
+      });
+    }
   }
 
   return rows;
@@ -312,16 +377,21 @@ function deriveStructuredData(rows: MisEmployee[]): {
     }
 
     // Track which zcodes this employee is assigned to (for equal-split)
-    if (row.zcode && row.empCode) {
+    // Include both the primary zcode (col F) and additional zcodes (col C/J)
+    if (row.empCode && !row.isProjectOnly) {
       if (!empProjCodes.has(row.empCode)) empProjCodes.set(row.empCode, new Set());
-      empProjCodes.get(row.empCode)!.add(`MIS-${row.zcode}`);
+      if (row.zcode) empProjCodes.get(row.empCode)!.add(`MIS-${row.zcode}`);
+      for (const z of row.addlZcodes) {
+        empProjCodes.get(row.empCode)!.add(`MIS-${z}`);
+      }
     }
   }
 
-  // --- Pass 2: build deduplicated employee list ---
+  // --- Pass 2: build deduplicated employee list (skip project-only rows) ---
   const seenEmps = new Map<string, MisEmployeeParsed>();
 
   for (const row of rows) {
+    if (row.isProjectOnly) continue;
     const empCode = row.empCode;
     if (!empCode || !row.name || !row.desig) continue;
 
@@ -349,27 +419,31 @@ function deriveStructuredData(rows: MisEmployee[]): {
   }
 
   // --- Pass 3: build allocations ---
+  // For each employee, link them to all projects they are associated with:
+  //   1. Primary zcode on their MIS row (col F)
+  //   2. Additional zcodes extracted from name (col C) and addl resp (col J)
   const allocations: MisAllocation[] = [];
   const processed = new Set<string>(); // 'empCode|projCode'
 
-  for (const row of rows) {
-    if (!row.empCode || !row.zcode) continue;
-    const projCode = `MIS-${row.zcode}`;
-    if (!projectMap.has(projCode)) continue;
-
-    const key = `${row.empCode}|${projCode}`;
-    if (processed.has(key)) continue;
+  function addAllocation(empCode: string, projCode: string): void {
+    if (!projectMap.has(projCode)) return;
+    const key = `${empCode}|${projCode}`;
+    if (processed.has(key)) return;
     processed.add(key);
-
-    const nProjects = empProjCodes.get(row.empCode)?.size ?? 1;
+    const nProjects = empProjCodes.get(empCode)?.size ?? 1;
     const allocPct = Math.round((100 / nProjects) * 10) / 10;
-
     allocations.push({
-      employeeCode: row.empCode,
+      employeeCode: empCode,
       projectCode: projCode,
       allocationPercent: allocPct,
       allocationType: nProjects > 1 ? 'SECONDARY' : 'PRIMARY',
     });
+  }
+
+  for (const row of rows) {
+    if (row.isProjectOnly || !row.empCode) continue;
+    if (row.zcode) addAllocation(row.empCode, `MIS-${row.zcode}`);
+    for (const z of row.addlZcodes) addAllocation(row.empCode, `MIS-${z}`);
   }
 
   return {
@@ -558,13 +632,33 @@ async function seedMisAllocations(
 // MAIN
 // ---------------------------------------------------------------------------
 
+async function wipeMisData(): Promise<void> {
+  // FK-safe wipe: delete leaf data only (allocations → employees → projects).
+  // SBG / ZIC / Pool infrastructure is left in place and rebuilt via upsert.
+  const allocDel = await prisma.allocation.deleteMany({
+    where: { employee: { employeeCode: { startsWith: EMP_PREFIX } } },
+  });
+  const empDel = await prisma.employee.deleteMany({
+    where: { employeeCode: { startsWith: EMP_PREFIX } },
+  });
+  const projDel = await prisma.project.deleteMany({
+    where: { code: { startsWith: 'MIS-' } },
+  });
+  console.log(`  Cleared: ${allocDel.count} alloc, ${empDel.count} emp, ${projDel.count} proj`);
+}
+
 async function main(): Promise<void> {
-  console.log('PWIP — MIS Data Seed');
+  console.log('PWIP — MIS Data Seed (Full RBG SBG)');
   console.log(`  Source: ${MIS_PATH}`);
+
+  console.log('\n[0/7] Wiping previous MIS data for clean re-seed…');
+  await wipeMisData();
 
   console.log('\n[1/7] Parsing MIS workbook…');
   const rows = parseMisWorkbook(MIS_PATH);
-  console.log(`  ${rows.length} employee rows parsed`);
+  const empRows  = rows.filter(r => !r.isProjectOnly);
+  const projRows = rows.filter(r =>  r.isProjectOnly);
+  console.log(`  ${empRows.length} employee rows + ${projRows.length} project-only rows parsed`);
 
   console.log('\n[2/7] Deriving structured data…');
   const { sbgs, zics, pools, employees, projects, allocations } = deriveStructuredData(rows);
